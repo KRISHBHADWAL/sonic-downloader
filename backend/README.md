@@ -2,7 +2,7 @@
 
 ## Requirements
 
-- Node.js 20.6 or newer
+- Node.js 22 or newer
 - Python 3.9 or newer
 - yt-dlp installed in the same Python environment selected by PYTHON_COMMAND
 
