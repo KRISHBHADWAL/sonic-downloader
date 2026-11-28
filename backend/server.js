@@ -39,6 +39,14 @@ function buildFormat(resolution, fpsInput) {
   return 'bestvideo' + height + fps + '+bestaudio/best' + height + fps;
 }
 
+function extractDownloadPath(stdout) {
+  const reportedPath = String(stdout || '').split(/\r?\n/).filter(Boolean).pop();
+  if (!reportedPath) throw new Error('yt-dlp did not report the output file path');
+  return path.isAbsolute(reportedPath)
+    ? path.resolve(reportedPath)
+    : path.resolve(DOWNLOAD_DIR, reportedPath);
+}
+
 function runYtDlp(args, res, onSuccess) {
   fs.mkdirSync(DOWNLOAD_DIR, { recursive: true });
   const child = spawn(PYTHON, ['-m', 'yt_dlp', ...args], {
@@ -51,6 +59,14 @@ function runYtDlp(args, res, onSuccess) {
     child.kill('SIGKILL');
     finish(504, { error: 'The media operation timed out.' });
   }, TIMEOUT_MS);
+
+  res.on('close', () => {
+    if (!res.writableEnded && !settled) {
+      settled = true;
+      clearTimeout(timeout);
+      child.kill('SIGTERM');
+    }
+  });
 
   function finish(status, body) {
     if (settled) return;
@@ -149,9 +165,7 @@ app.post('/download', (req, res) => {
     '--print', 'after_move:filepath',
     checked.url
   ], res, stdout => {
-    const reportedPath = stdout.split(/\\r?\\n/).map(line => line.trim()).filter(Boolean).pop();
-    if (!reportedPath) throw new Error('yt-dlp did not report the output file path');
-    return { downloadPath: path.isAbsolute(reportedPath) ? reportedPath : path.resolve(DOWNLOAD_DIR, reportedPath) };
+    return { downloadPath: extractDownloadPath(stdout) };
   });
 });
 
@@ -167,4 +181,4 @@ app.use((err, _req, res, _next) => {
 if (require.main === module) {
   app.listen(PORT, HOST, () => console.log('Sonic Downloader API listening on http://' + HOST + ':' + PORT));
 }
-module.exports = { app, validateVideoUrl, buildFormat };
+module.exports = { app, validateVideoUrl, buildFormat, extractDownloadPath };
