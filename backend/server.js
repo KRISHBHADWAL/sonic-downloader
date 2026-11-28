@@ -15,6 +15,17 @@ const MAX_OUTPUT = 2 * 1024 * 1024;
 const TIMEOUT_MS = Number(process.env.YTDLP_TIMEOUT_MS) || 600000;
 const DOWNLOAD_TICKET_TTL_MS = 10 * 60 * 1000;
 const downloadTickets = new Map();
+const DEFAULT_DOWNLOAD_RETENTION_HOURS = 168;
+const configuredRetentionHours = process.env.DOWNLOAD_RETENTION_HOURS === undefined
+  ? DEFAULT_DOWNLOAD_RETENTION_HOURS
+  : Number(process.env.DOWNLOAD_RETENTION_HOURS);
+const DOWNLOAD_RETENTION_MS = configuredRetentionHours === 0
+  ? 0
+  : Number.isFinite(configuredRetentionHours) && configuredRetentionHours > 0
+    ? Math.max(1, configuredRetentionHours) * 60 * 60 * 1000
+    : DEFAULT_DOWNLOAD_RETENTION_HOURS * 60 * 60 * 1000;
+const DOWNLOAD_CLEANUP_INTERVAL_MS = 60 * 60 * 1000;
+const downloadTickets = new Map();
 const ALLOWED_HOSTS = (process.env.ALLOWED_VIDEO_HOSTS ||
   'youtube.com,www.youtube.com,youtu.be,m.youtube.com,music.youtube.com,instagram.com,www.instagram.com,m.instagram.com,snapchat.com,www.snapchat.com,story.snapchat.com')
   .split(',').map(host => host.trim().toLowerCase()).filter(Boolean);
@@ -133,6 +144,57 @@ function createDownloadTicket(filePath) {
     expiresAt: Date.now() + DOWNLOAD_TICKET_TTL_MS
   });
   return ticket;
+}
+
+/**
+ * Remove only old, regular files directly inside the download directory.
+ * Directories, symlinks, and files held by an unexpired download ticket are
+ * deliberately left alone.
+ */
+function cleanupExpiredDownloads(baseDir = DOWNLOAD_DIR, maxAgeMs = DOWNLOAD_RETENTION_MS) {
+  if (!Number.isFinite(maxAgeMs) || maxAgeMs <= 0) return 0;
+
+  let entries;
+  try {
+    entries = fs.readdirSync(baseDir, { withFileTypes: true });
+  } catch (error) {
+    if (error.code === 'ENOENT') return 0;
+    console.error('Could not scan download directory:', error.code || 'filesystem error');
+    return 0;
+  }
+
+  const cutoff = Date.now() - maxAgeMs;
+  const activeFiles = new Set(
+    Array.from(downloadTickets.values(), ticket => path.resolve(ticket.filePath))
+  );
+  let removed = 0;
+
+  for (const entry of entries) {
+    if (!entry.isFile()) continue;
+
+    const filePath = path.resolve(baseDir, entry.name);
+    if (activeFiles.has(filePath)) continue;
+
+    try {
+      const fileStats = fs.lstatSync(filePath);
+      if (!fileStats.isFile() || fileStats.mtimeMs > cutoff) continue;
+      fs.unlinkSync(filePath);
+      removed += 1;
+    } catch (error) {
+      if (error.code !== 'ENOENT') {
+        console.error('Could not remove expired download:', error.code || 'filesystem error');
+      }
+    }
+  }
+
+  return removed;
+}
+
+function startDownloadCleanup() {
+  cleanupExpiredDownloads();
+  const timer = setInterval(cleanupExpiredDownloads, DOWNLOAD_CLEANUP_INTERVAL_MS);
+  timer.unref();
+  return timer;
 }
 
 function runYtDlp(args, res, onSuccess, options = {}) {
@@ -434,7 +496,10 @@ app.use((err, _req, res, _next) => {
 });
 
 if (require.main === module) {
-  app.listen(PORT, HOST, () => console.log('Sonic Downloader API listening on http://' + HOST + ':' + PORT));
+  app.listen(PORT, HOST, () => {
+    console.log('Sonic Downloader API listening on http://' + HOST + ':' + PORT);
+    startDownloadCleanup();
+  });
 }
 
-module.exports = { app, validateVideoUrl, validateSoundCloudUrl, isSoundCloudOriginalDownloadAvailable, buildFormat, parseYtDlpProgress, resolveDownloadFile, createDownloadTicket };
+module.exports = { app, validateVideoUrl, validateSoundCloudUrl, isSoundCloudOriginalDownloadAvailable, buildFormat, parseYtDlpProgress, resolveDownloadFile, createDownloadTicket, cleanupExpiredDownloads };
