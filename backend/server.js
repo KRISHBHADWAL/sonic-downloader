@@ -25,7 +25,6 @@ const DOWNLOAD_RETENTION_MS = configuredRetentionHours === 0
     ? Math.max(1, configuredRetentionHours) * 60 * 60 * 1000
     : DEFAULT_DOWNLOAD_RETENTION_HOURS * 60 * 60 * 1000;
 const DOWNLOAD_CLEANUP_INTERVAL_MS = 60 * 60 * 1000;
-const downloadTickets = new Map();
 const ALLOWED_HOSTS = (process.env.ALLOWED_VIDEO_HOSTS ||
   'youtube.com,www.youtube.com,youtu.be,m.youtube.com,music.youtube.com,instagram.com,www.instagram.com,m.instagram.com,snapchat.com,www.snapchat.com,story.snapchat.com')
   .split(',').map(host => host.trim().toLowerCase()).filter(Boolean);
