@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { validateVideoUrl, validateSoundCloudUrl, isSoundCloudOriginalDownloadAvailable, buildFormat, parseYtDlpProgress, resolveDownloadFile, createDownloadTicket } = require('./server');
+const { validateVideoUrl, validateSoundCloudUrl, isSoundCloudOriginalDownloadAvailable, buildFormat, parseYtDlpProgress, resolveDownloadFile, createDownloadTicket, cleanupExpiredDownloads } = require('./server');
 
 test('accepts supported HTTPS video URLs', () => {
   const result = validateVideoUrl('https://www.youtube.com/watch?v=abc123');
@@ -100,4 +100,55 @@ test('recognises only SoundCloud original-download formats as downloadable', () 
   }), false);
   assert.equal(isSoundCloudOriginalDownloadAvailable({ formats: [] }), false);
   assert.equal(isSoundCloudOriginalDownloadAvailable(null), false);
+});
+
+
+test('cleans only expired regular files and preserves tickets, directories, and symlinks', () => {
+  const parent = fs.mkdtempSync(path.join(os.tmpdir(), 'sonic-cleanup-'));
+  const root = path.join(parent, 'downloads');
+  fs.mkdirSync(root);
+  const expiredFile = path.join(root, 'expired.mp4');
+  const recentFile = path.join(root, 'recent.mp4');
+  const ticketFile = path.join(root, 'ticket.mp4');
+  const nestedDir = path.join(root, 'nested');
+  const nestedFile = path.join(nestedDir, 'nested-old.mp4');
+  const externalFile = path.join(parent, 'outside.mp4');
+  const linkPath = path.join(root, 'linked.mp4');
+
+  try {
+    fs.mkdirSync(nestedDir);
+    for (const file of [expiredFile, recentFile, ticketFile, nestedFile, externalFile]) {
+      fs.writeFileSync(file, 'media');
+    }
+    const oldTime = new Date(Date.now() - 5 * 60 * 1000);
+    fs.utimesSync(expiredFile, oldTime, oldTime);
+    fs.utimesSync(nestedFile, oldTime, oldTime);
+    fs.utimesSync(ticketFile, oldTime, oldTime);
+    fs.symlinkSync(externalFile, linkPath);
+    createDownloadTicket(ticketFile);
+
+    assert.equal(cleanupExpiredDownloads(root, 60 * 1000), 1);
+    assert.equal(fs.existsSync(expiredFile), false);
+    assert.equal(fs.existsSync(recentFile), true);
+    assert.equal(fs.existsSync(ticketFile), true);
+    assert.equal(fs.existsSync(nestedFile), true);
+    assert.equal(fs.lstatSync(linkPath).isSymbolicLink(), true);
+    assert.equal(fs.existsSync(externalFile), true);
+  } finally {
+    fs.rmSync(parent, { recursive: true, force: true });
+  }
+});
+
+test('does not remove files when retention cleanup is disabled', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sonic-cleanup-disabled-'));
+  const file = path.join(root, 'old.mp4');
+  try {
+    fs.writeFileSync(file, 'media');
+    const oldTime = new Date(Date.now() - 60 * 60 * 1000);
+    fs.utimesSync(file, oldTime, oldTime);
+    assert.equal(cleanupExpiredDownloads(root, 0), 0);
+    assert.equal(fs.existsSync(file), true);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
 });
