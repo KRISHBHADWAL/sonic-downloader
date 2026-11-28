@@ -8,6 +8,10 @@ A React frontend with an Express API that uses yt-dlp to inspect and download pu
 - **Express API — backend/server.js:** validates input, restricts source hosts, starts yt-dlp without a shell, returns structured metadata, and streams the finished file to the requesting browser.
 - **yt-dlp:** resolves platform metadata and media formats and performs the server-side download.
 
+## Supported sources
+
+The current backend allowlist accepts YouTube, Instagram, and Snapchat URLs. SoundCloud is not enabled in the current API/UI flow; the repository description should not be read as claiming that it is supported. The downloader currently handles completed downloads, not live byte-level progress.
+
 ## Request flow
 
 1. The user enters a URL and selects **Fetch video formats**.
