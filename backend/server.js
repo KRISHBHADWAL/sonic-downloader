@@ -153,6 +153,8 @@ function createDownloadTicket(filePath) {
 function cleanupExpiredDownloads(baseDir = DOWNLOAD_DIR, maxAgeMs = DOWNLOAD_RETENTION_MS) {
   if (!Number.isFinite(maxAgeMs) || maxAgeMs <= 0) return 0;
 
+  pruneDownloadTickets();
+
   let entries;
   try {
     entries = fs.readdirSync(baseDir, { withFileTypes: true });
