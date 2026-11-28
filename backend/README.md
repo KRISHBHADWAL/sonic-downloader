@@ -24,6 +24,10 @@ Downloads are written temporarily to backend/downloads/, sent to the browser as 
 - POST /download accepts a URL, resolution, and optional FPS. After yt-dlp completes, the API validates the output path and streams the file to the requesting browser. Live progress events are not implemented.
 - GET /health returns status ok while the API is running.
 
+## Supported sources
+
+The default hostname allowlist covers YouTube, Instagram, and Snapchat only. SoundCloud URLs are not currently accepted. The API returns video format metadata; a separate audio-oriented flow would be needed before claiming SoundCloud music support.
+
 ## Security
 
 - User input is passed as process arguments with spawn(..., { shell: false }), never interpolated into a shell command.
