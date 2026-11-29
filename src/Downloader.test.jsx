@@ -134,6 +134,8 @@ describe('SoundCloud music journey', () => {
         originalFormat: null
       }
     });
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
 
     render(<Downloader />);
     fireEvent.click(screen.getByRole('tab', { name: /music/i }));
@@ -145,7 +147,7 @@ describe('SoundCloud music journey', () => {
     expect(await screen.findByText('Stream-only track')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /download original/i })).toBeDisabled();
     expect(screen.getByText(/stream-only/i)).toBeInTheDocument();
-    expect(global.fetch).toBeUndefined();
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it('shows server stream failures without opening a download link', async () => {
