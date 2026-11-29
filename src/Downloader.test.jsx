@@ -217,6 +217,26 @@ describe('download workspace', () => {
   });
 
 
+
+  it('does not render non-HTTPS or credential-bearing video thumbnails', async () => {
+    axios.post.mockResolvedValueOnce({
+      data: {
+        title: 'Video without a safe thumbnail',
+        thumbnail: 'javascript:alert(1)',
+        formats: [{ height: 720 }]
+      }
+    });
+
+    render(<Downloader />);
+    fireEvent.change(screen.getByLabelText('VIDEO SOURCE URL'), {
+      target: { value: 'https://www.youtube.com/watch?v=safe123' }
+    });
+    fireEvent.click(screen.getByRole('button', { name: /analyse link/i }));
+
+    expect(await screen.findByText('Video without a safe thumbnail')).toBeInTheDocument();
+    expect(document.querySelector('.video-preview-thumbnail')).toBeNull();
+  });
+
   it('supports direct audio-only downloads using the selected audio format', async () => {
     const { openedUrls } = captureBrowserDownloads();
     axios.post.mockResolvedValueOnce({

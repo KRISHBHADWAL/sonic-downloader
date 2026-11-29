@@ -26,6 +26,17 @@ function openDownload(downloadUrl, filename, apiBaseUrl) {
   return deliverDownload(downloadUrl, filename, apiBaseUrl);
 }
 
+function safeImageUrl(value) {
+  if (typeof value !== 'string' || value.length > 2048) return '';
+  try {
+    const parsed = new URL(value);
+    if (parsed.protocol !== 'https:' || parsed.username || parsed.password) return '';
+    return parsed.toString();
+  } catch {
+    return '';
+  }
+}
+
 function formatBytes(bytes) {
   const value = Number(bytes);
   if (!Number.isFinite(value) || value < 0) return 'Unknown size';
@@ -139,6 +150,7 @@ const Downloader = () => {
   const [formats, setFormats] = useState([]);
   const [subtitleLanguages, setSubtitleLanguages] = useState([]);
   const [videoTitle, setVideoTitle] = useState('');
+  const [videoThumbnail, setVideoThumbnail] = useState('');
   const [musicInfo, setMusicInfo] = useState(null);
   const [message, setMessage] = useState('');
   const [variant, setVariant] = useState('info');
@@ -268,6 +280,7 @@ const Downloader = () => {
     setSubtitleLanguages([]);
     setResolution('');
     setVideoTitle('');
+    setVideoThumbnail('');
     setMusicInfo(null);
     setPlaylistInfo(null);
     setPlaylistSelected([]);
@@ -591,6 +604,7 @@ const Downloader = () => {
     setSubtitleLanguages([]);
     setResolution('');
     setVideoTitle('');
+    setVideoThumbnail('');
     setMusicInfo(null);
     setDownloadProgress(0);
     setShowProgress(false);
@@ -621,6 +635,7 @@ const Downloader = () => {
         ? response.data.subtitleLanguages.filter(item => typeof item === 'string' && item.length <= 32).slice(0, 50)
         : []);
       setVideoTitle(response.data.title || 'Video ready');
+      setVideoThumbnail(safeImageUrl(response.data.thumbnail));
       const heights = [...new Set(nextFormats.map(item => String(item.height)))]
         .sort((a, b) => Number(b) - Number(a));
       setFormats(nextFormats);
@@ -906,6 +921,15 @@ const Downloader = () => {
                         : current.filter(urlValue => urlValue !== entry.url))}
                     />
                     <span className="playlist-track-index">{String(index + 1).padStart(2, '0')}</span>
+                    {safeImageUrl(entry.thumbnail) && (
+                      <img
+                        className="playlist-track-thumb"
+                        src={safeImageUrl(entry.thumbnail)}
+                        alt=""
+                        loading="lazy"
+                        referrerPolicy="no-referrer"
+                      />
+                    )}
                     <span className="playlist-track-title">{entry.title}</span>
                     {formatDuration(entry.duration) && <small>{formatDuration(entry.duration)}</small>}
                   </label>
@@ -957,7 +981,18 @@ const Downloader = () => {
           {!isMusic && (formats.length > 0 || (preferences.outputType === 'audio' && videoTitle)) && (
             <form className="quality-form" onSubmit={startDownload}>
               <div className="section-divider"><span>02 / OUTPUT CONFIGURATION</span><span className="ready-indicator">{preferences.outputType === 'audio' ? 'AUDIO EXTRACTION READY' : 'FORMATS READY'}</span></div>
-              <div className="video-title">{videoTitle}</div>
+              <div className="video-preview">
+                {videoThumbnail && (
+                  <img
+                    className="video-preview-thumbnail"
+                    src={videoThumbnail}
+                    alt=""
+                    loading="lazy"
+                    referrerPolicy="no-referrer"
+                  />
+                )}
+                <div className="video-title">{videoTitle}</div>
+              </div>
               {preferences.outputType === 'audio' && (
                 <p className="workspace-note">Audio-only output: {String(preferences.audioFormat || 'mp3').toUpperCase()}. FFmpeg is required for conversion.</p>
               )}
