@@ -46,7 +46,9 @@ The option is unset by default. The cookie file is never accepted from a browser
 
 Files are written to `DOWNLOAD_DIR` (backend/downloads by default). The API only issues a ticket for an output file reported by yt-dlp after verifying the resolved file is inside that directory and is a regular file. The GET route verifies the path again before streaming.
 
-The frontend displays live yt-dlp media-preparation progress while either download endpoint runs; after completion it opens the ticket URL as a native browser download. The browser manages the final file-transfer display. Tickets are random, single-use, in-memory capabilities with a 10-minute expiry. They are not user authentication and are not shared across multiple backend instances. Files remain on the server after being sent; configure retention cleanup for deployments with persistent storage.
+The frontend displays live yt-dlp media-preparation progress while either download endpoint runs; after completion it opens the ticket URL as a native browser download. The browser manages the final file-transfer display. Tickets are random, single-use, in-memory capabilities with a 10-minute expiry. They are not user authentication and are not shared across multiple backend instances.
+
+Downloaded files are retained for 7 days by default. The backend scans the download directory on startup and hourly, removing only old regular files directly inside that directory. It skips directories, symlinks, and files referenced by active download tickets. Set `DOWNLOAD_RETENTION_HOURS` to a positive number to change the retention period; values below one hour are rounded up to one hour. Set it to `0` to disable automatic cleanup. This is storage housekeeping, not guaranteed secure erasure.
 
 ## Security
 

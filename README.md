@@ -318,10 +318,10 @@ GitHub Actions runs the frontend tests, production build, and backend test suite
 - Download tickets are random, single-use, expire after **10 minutes**, and do not reveal filesystem paths.
 - The optional SoundCloud cookie file is a local secret. Keep it outside version control and do not expose the backend publicly while it is configured.
 - Tickets are held in memory and are intended for a single backend instance. Restarting the API invalidates outstanding tickets.
-- Downloaded files remain in the backend storage directory after delivery. Configure retention cleanup for long-running installations.
+- Downloaded files are retained for 7 days by default. The backend cleans old regular files from the download directory at startup and hourly; set `DOWNLOAD_RETENTION_HOURS` to change the window or `0` to disable automatic cleanup.
 
 > [!WARNING]
-> This project is intended for local use. A hostname allowlist alone is not a complete SSRF defence. Before exposing the API publicly, add authentication, rate limiting, per-user quotas, DNS/IP and redirect validation, network-level egress restrictions, persistent ticket handling, and download cleanup. Review the terms of each platform and only save media you are authorised to download.
+> This project is intended for local use. A hostname allowlist alone is not a complete SSRF defence. Before exposing the API publicly, add authentication, rate limiting, per-user quotas, DNS/IP and redirect validation, and network-level egress restrictions. Download tickets are currently stored in memory and are intended for a single backend instance; multi-instance deployments need shared ticket storage. Review the terms of each platform and only save media you are authorised to download.
 
 ## 📁 Project structure
 
