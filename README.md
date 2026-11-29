@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <strong>A local-first media workspace with video, SoundCloud originals, playlist import, batch queues, with a native desktop file library and browser download support.</strong>
+  <strong>A local-first media workspace for supported video sources and SoundCloud original downloads, with playlist import, batch queues, browser delivery, and a native desktop file library.</strong>
   <br />
   Switch modes, inspect media, and follow the download pipeline in a neon-lit interface.
 </p>
@@ -20,7 +20,7 @@
     <img src="https://github.com/KRISHBHADWAL/sonic-downloader/actions/workflows/ci.yml/badge.svg?branch=master" alt="CI status" />
   </a>
   <img src="https://img.shields.io/badge/Node.js-22.22.2%2B-43853D?logo=node.js&logoColor=white" alt="Node.js 22.22.2 or newer" />
-  <img src="https://img.shields.io/badge/React-18-20232A?logo=react&logoColor=61DAFB" alt="React 18" />
+  <img src="https://img.shields.io/badge/React-19-20232A?logo=react&logoColor=61DAFB" alt="React 19" />
   <img src="https://img.shields.io/badge/Vite-8.4-646CFF?logo=vite&logoColor=white" alt="Vite 8.4" />
   <img src="https://img.shields.io/badge/Powered_by-yt--dlp-9B59B6" alt="Powered by yt-dlp" />
 </p>
@@ -29,6 +29,7 @@
   <a href="#-what-is-sonic">Overview</a> ·
   <a href="#-modes--features">Modes & features</a> ·
   <a href="#-quick-start">Quick start</a> ·
+  <a href="#-using-sonic-downloader">How to use</a> ·
   <a href="#-configuration">Configuration</a> ·
   <a href="#-api-reference">API</a> ·
   <a href="#-security--permissions">Security</a>
@@ -114,7 +115,7 @@ flowchart TD
 4. The frontend starts the matching download endpoint and reads its Server-Sent Events.
 5. After yt-dlp finishes, the backend verifies that the output is a regular file inside the configured download directory.
 6. The backend creates a random, single-use download ticket that expires after 10 minutes.
-7. The browser opens the ticket URL and manages the final file transfer.
+7. In browser mode, the frontend opens the one-use ticket URL and the browser manages the final transfer. In desktop mode, the isolated Electron bridge passes the ticket to the native Save As handler, which writes the file to the chosen location.
 
 The progress bar reflects backend media preparation. Browser-native download progress takes over after the file is ready. The sequential queue records the hand-off to the browser, not whether the browser ultimately saved the file. Queue state, preferences and a 100-entry download hand-off history are stored locally in browser storage. The history includes both direct and queued downloads.
 
@@ -122,7 +123,7 @@ The progress bar reflects backend media preparation. Browser-native download pro
 
 | Layer | Technology | Purpose |
 |---|---|---|
-| Frontend | React 18 | Interactive two-mode interface |
+| Frontend | React 19 | Interactive two-mode interface |
 | Build tooling | Vite | Development server and production bundling |
 | Frontend tests | Vitest + Testing Library | UI and mode-switch tests |
 | Backend | Node.js + Express | URL validation, media-process orchestration, and file delivery |
@@ -168,14 +169,19 @@ npm start
 
 The API starts at **http://127.0.0.1:4000**.
 
-Open the frontend, choose **VIDEO** or **MUSIC**, paste a supported URL, and follow the on-screen controls.
+Keep both terminals running. Open **http://127.0.0.1:5173** in your browser. The browser UI connects to the local API at **http://127.0.0.1:4000** by default. Do not open the frontend using `localhost` unless you also change the backend's exact `CORS_ORIGIN` to match.
 
 <details>
-<summary><strong>Windows PowerShell setup</strong></summary>
+<summary><strong>Windows PowerShell setup (browser app)</strong></summary>
 
-Run the frontend commands from the repository root as shown above.
+Use two PowerShell terminals. In the first, from the repository root:
 
-For the backend:
+```powershell
+npm ci
+npm start
+```
+
+In the second terminal:
 
 ```powershell
 cd backend
@@ -184,17 +190,19 @@ py -m pip install --upgrade "yt-dlp[default]"
 Copy-Item .env.example .env
 ```
 
-Open `backend/.env` and set:
+Open `backend/.env`, make sure this setting is present, and save the file:
 
 ```dotenv
 PYTHON_COMMAND=py
 ```
 
-Then start the API:
+Start the API in the second terminal:
 
 ```powershell
 npm start
 ```
+
+Then open **http://127.0.0.1:5173** in your browser. Leave both terminals running while you use the app.
 
 </details>
 
@@ -218,6 +226,10 @@ Run the desktop app:
 npm run desktop
 ```
 
+On Windows, install yt-dlp with `py -m pip install --upgrade "yt-dlp[default]"`; on macOS/Linux, use `python3 -m pip install --upgrade "yt-dlp[default]"`. The desktop host starts its own local Express API on a random loopback port, checks the Python/yt-dlp runtime, and opens the app window. **Do not start a separate backend terminal for desktop mode.** If the media engine is missing, the app displays a setup warning and a **CHECK AGAIN** action.
+
+For full YouTube JavaScript challenge support, install Deno 2.3+ (recommended) or Node.js 22+ and make sure it is available on PATH. The desktop startup check reports when this support is incomplete.
+
 Package an installer for the current operating system, or an unpacked app for testing:
 
 ```bash
@@ -226,6 +238,71 @@ npm run desktop:pack:dir
 ```
 
 Windows builds use NSIS, macOS builds use DMG, and Linux builds use AppImage. See [desktop/README.md](desktop/README.md) for setup, signing, the native file library, and security details.
+
+## 🎮 Using Sonic Downloader
+
+The browser and desktop apps share the same interface. Start the mode you installed above, then use the relevant workflow below.
+
+### 1. Download a video
+
+1. Select **VIDEO**.
+2. Paste a supported YouTube, Instagram, or Snapchat video URL into **VIDEO SOURCE URL**. Use an individual video URL, not a playlist URL.
+3. Select **ANALYSE LINK** and wait for the video title and available formats to appear.
+4. Choose a **VIDEO QUALITY** and, when offered, a **FRAME RATE**. The available choices depend on the source.
+5. Select **DOWNLOAD VIDEO**. Sonic prepares the file and then hands it to your browser's download manager or opens the desktop **Save As** dialog.
+
+To extract audio from a video instead, open **SETTINGS & DESKTOP OPTIONS** before downloading. Set **VIDEO SOURCE OUTPUT** to **Extract audio only**, then choose MP3, M4A, or Opus. FFmpeg must be installed in the same environment as yt-dlp for audio extraction and conversion.
+
+### 2. Download an original SoundCloud track
+
+1. Select **MUSIC**.
+2. Paste an individual SoundCloud track URL and select **SCAN TRACK**.
+3. Check the track details and the availability status.
+4. Select **DOWNLOAD ORIGINAL** only when Sonic reports that the original file is available.
+
+Sonic does not record streams or convert stream-only tracks into downloads. SoundCloud must expose its original downloadable file, and the uploader must have enabled downloads. Some tracks may also require a signed-in SoundCloud session; see [Optional: signed-in SoundCloud session](#optional-signed-in-soundcloud-session).
+
+### 3. Import a playlist or SoundCloud set
+
+1. Select **VIDEO** for a YouTube playlist or **MUSIC** for a SoundCloud set.
+2. Paste the playlist/set URL and select **SCAN YOUTUBE PLAYLIST** or **SCAN SOUNDCLOUD SET**.
+3. Review the returned items. Use **SELECT ALL** or **SELECT NONE**, or tick individual entries.
+4. Select **ADD SELECTED TO QUEUE**.
+5. Review the queue and select **START QUEUE** when ready.
+
+Imports are limited to the first 200 supported entries. Each selected entry is treated as an individual job and validated again before download. SoundCloud tracks without an original download will fail individually rather than being replaced with a stream.
+
+### 4. Run a batch queue
+
+1. In **DOWNLOAD WORKSPACE**, paste one supported URL per line into the batch box. You can also drag URL text into the box or use **PASTE CLIPBOARD**.
+2. Make sure the current mode is correct before selecting **ADD TO QUEUE**: the current mode determines whether those pasted URLs are treated as video or SoundCloud items. Add another batch after switching modes when you need a mixed queue.
+3. Select **START QUEUE**. Items run sequentially, one at a time.
+4. Use **PAUSE AFTER CURRENT** to let the active item finish and then stop. Select **RESUME QUEUE** to continue.
+5. Use **CANCEL CURRENT** to stop the active web download preparation. In desktop mode, while the native Save As dialog is open, use **Cancel** in that dialog instead.
+6. Use **RETRY** on failed/cancelled items, **REMOVE** to remove an item that is not currently downloading, or **CLEAR COMPLETED** to clear finished queue rows.
+
+The web queue marks an item complete when the file is handed to the browser; the browser's own download manager controls the final transfer and save location. In desktop mode, a queue item completes after the native save dialog and file transfer finish.
+
+### 5. Find previous downloads
+
+- **Recent download hand-offs** shows up to 100 recent direct and queued download hand-offs. Select **QUEUE AGAIN** to add an earlier URL back to the queue, or **CLEAR HISTORY** to clear this list.
+- In the desktop app, **Saved on this computer** lists files saved through Sonic's native Save As dialog. You can search filenames, sort by newest/name/size, use **SHOW IN FOLDER**, or select **DELETE FILE** and confirm the native warning dialog.
+- The browser history is not a file browser and does not verify that a browser download finished. The desktop library does not scan folders or list files saved by other applications.
+
+### 6. Adjust settings
+
+Open **SETTINGS & DESKTOP OPTIONS** to configure:
+
+| Setting | What it changes |
+|---|---|
+| **Default video quality** | Preferred quality used when selecting formats, including queue items. If that exact quality is unavailable, Sonic chooses the closest available quality at or below it, or the best available quality if none are lower. |
+| **Video source output** | Choose a video file or audio-only extraction for video sources. |
+| **Audio extraction format** | Choose MP3, M4A, or Opus when audio-only output is selected. |
+| **Video container** | Choose Automatic, MP4, MKV, or WebM for video output. |
+| **Embed available subtitles in video** | Include available caption tracks in video output and choose the language. This option is disabled when no subtitles are available or audio-only output is selected. |
+| **Enable desktop notifications** | Opt in to browser notifications or native desktop notifications, subject to operating-system/browser permission. |
+
+Preferences, queue state, and the recent hand-off history are stored locally by the app. Audio extraction, video remuxing/container conversion, and subtitle embedding require FFmpeg.
 
 ## ⚙️ Configuration
 
@@ -255,19 +332,26 @@ Keep the frontend and backend origins aligned. For example, if the frontend is s
 
 ### Optional: signed-in SoundCloud session
 
-Some SoundCloud original-download requests may need your signed-in session. To configure your own local cookie file:
+Some SoundCloud original-download requests may need your signed-in session. Use a Netscape-format cookie file for your own SoundCloud account, obtained through a trusted local method.
 
-1. Obtain a Netscape-format cookie file for your own SoundCloud account using a trusted local method.
-2. Place it in the backend folder, for example `backend/soundcloud-cookies.txt`.
-3. Add this line to `backend/.env`:
+**Browser app / separately started backend**
+
+1. Place the file in the backend folder, for example `backend/soundcloud-cookies.txt`.
+2. Add this line to `backend/.env`:
 
    ```dotenv
    SOUNDCLOUD_COOKIES_FILE=./soundcloud-cookies.txt
    ```
 
-4. Restart the backend.
+3. Restart the backend.
 
-The path is resolved relative to the `backend/` directory. This setting is optional and unset by default. Cookie files provide access to your account: treat them like passwords, keep them private, and never commit or share them. The suggested filename is excluded by `.gitignore`.
+The path is resolved relative to the `backend/` directory.
+
+**Electron desktop app**
+
+Place the file at `<your application data folder>/soundcloud-cookies.txt`. The desktop host checks this location on startup and automatically configures the embedded backend to use it. See [desktop setup notes](desktop/README.md) for details.
+
+This setting is optional. Cookie files provide access to your account: treat them like passwords, keep them private, and never commit or share them. The suggested cookie filenames are excluded by `.gitignore`.
 
 ## 🔌 API reference
 
@@ -356,10 +440,10 @@ npm test
 | `npm run desktop:pack` | Root | Build a host-OS installer |
 | `npm run desktop:pack:dir` | Root | Build an unpacked host-OS app for testing |
 | `npm run desktop:check` | Root | Check desktop sources and relative production assets |
-
-The pull-request CI builds and validates both Linux and Windows desktop packages. It uploads the Linux `sonic-downloader-linux-unpacked` artifact, the Windows `sonic-downloader-windows-unpacked` artifact, and the Windows `sonic-downloader-windows-installer` NSIS setup executable. Artifacts are retained for 14 days.
 | `npm start` | `backend/` | Start the Express API |
 | `npm test` | `backend/` | Run backend tests |
+
+The pull-request CI builds and validates both Linux and Windows desktop packages. It uploads the Linux `sonic-downloader-linux-unpacked` artifact, the Windows `sonic-downloader-windows-unpacked` artifact, and the Windows `sonic-downloader-windows-installer` NSIS setup executable. Artifacts are retained for 14 days.
 
 GitHub Actions runs the frontend tests, desktop security tests, relative-asset packaging checks, production build, and backend test suite on pull requests and pushes to `master`.
 
@@ -367,10 +451,14 @@ GitHub Actions runs the frontend tests, desktop security tests, relative-asset p
 
 | Issue | What to check |
 |---|---|
-| Frontend cannot reach the API | Confirm the backend is running on port `4000` and that `VITE_API_BASE_URL` and `CORS_ORIGIN` match your local URLs. |
+| Frontend cannot reach the API | Confirm the backend is running on port `4000` and that `VITE_API_BASE_URL` and `CORS_ORIGIN` match your local URLs exactly. |
+| Desktop says the media engine is not ready | Install Python 3.11+ and `yt-dlp[default]` in the selected Python environment, then use **CHECK AGAIN** or restart the app. |
+| YouTube is failing or has limited support | Install yt-dlp's EJS support with `yt-dlp[default]` and make sure Deno 2.3+ (recommended) or Node.js 22+ is on PATH. |
 | yt-dlp cannot start | Install yt-dlp in the Python environment selected by `PYTHON_COMMAND`; on Windows, use `PYTHON_COMMAND=py`. |
+| Audio extraction, remuxing, or subtitles fail | Install FFmpeg and make sure it is available to the same environment that runs yt-dlp. |
+| Playlist scan returns no supported entries | Check that the playlist/set is public and from a supported source. Only the first 200 supported items are imported. |
 | SoundCloud track is marked stream-only | The uploader may not have enabled downloads. Check whether SoundCloud itself offers a download action while signed in. |
-| SoundCloud original download still fails | Confirm your local `SOUNDCLOUD_COOKIES_FILE` points to a valid, current Netscape-format cookie file for your own signed-in account. |
+| SoundCloud original download still fails | Confirm your cookie file is valid and current, and that it is configured for the browser backend or placed in the desktop app's user-data folder. |
 | Download ticket is invalid or expired | Start a new download. Tickets are single-use and expire after 10 minutes. |
 
 ## 🛡️ Security & permissions
@@ -397,13 +485,18 @@ sonic-downloader/
 │   └── sonic-banner.gif
 ├── desktop/
 │   ├── main.cjs
+│   ├── preload.cjs
 │   ├── runtime.cjs
 │   ├── runtime.test.cjs
-│   ├── preload.cjs
+│   ├── process.cjs
+│   ├── process.test.cjs
+│   ├── library.cjs
+│   ├── library.test.cjs
 │   ├── security.cjs
 │   ├── security.test.cjs
 │   ├── electron-builder.yml
 │   ├── check-build.cjs
+│   ├── check-package.cjs
 │   └── README.md
 ├── src/
 │   ├── downloads/
@@ -415,6 +508,7 @@ sonic-downloader/
 │   ├── App.jsx
 │   ├── App.test.jsx
 │   ├── Downloader.jsx
+│   ├── Downloader.test.jsx
 │   ├── Downloader.css
 │   ├── index.css
 │   └── index.jsx
@@ -422,12 +516,15 @@ sonic-downloader/
 │   ├── server.js
 │   ├── server.test.js
 │   ├── .env.example
+│   ├── package.json
+│   ├── package-lock.json
 │   └── README.md
 ├── .github/
 │   └── workflows/
 │       └── ci.yml
 ├── index.html
 ├── package.json
+├── package-lock.json
 ├── vite.config.mjs
 └── README.md
 ```
