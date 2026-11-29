@@ -40,7 +40,7 @@ test('permanently deletes a staged file only when committed', async () => {
   }
 });
 
-test('refuses directories and symbolic links', async () => {
+test('refuses directories and removes a saved-file symlink without following its target', async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sonic-library-reject-'));
   const directoryPath = path.join(root, 'folder');
   const targetPath = path.join(root, 'target.mp4');
@@ -51,8 +51,12 @@ test('refuses directories and symbolic links', async () => {
 
   try {
     await assert.rejects(stageSavedFileDeletion(directoryPath), /regular saved files/i);
-    await assert.rejects(stageSavedFileDeletion(linkPath), /regular saved files/i);
+    const staged = await stageSavedFileDeletion(linkPath);
     assert.equal(fs.existsSync(targetPath), true);
+    assert.equal(fs.existsSync(linkPath), false);
+    await staged.commit();
+    assert.equal(fs.existsSync(targetPath), true);
+    assert.equal(fs.existsSync(staged.stagedPath), false);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

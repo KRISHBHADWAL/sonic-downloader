@@ -10,8 +10,8 @@ async function stageSavedFileDeletion(filePath, fileSystem = fs.promises) {
   }
 
   const stats = await fileSystem.lstat(filePath);
-  if (stats.isSymbolicLink() || !stats.isFile()) {
-    throw new Error('Only regular saved files can be deleted from the Sonic library.');
+  if (!stats.isSymbolicLink() && !stats.isFile()) {
+    throw new Error('Only regular saved files or saved-file links can be deleted from the Sonic library.');
   }
 
   const stagedPath = path.join(
