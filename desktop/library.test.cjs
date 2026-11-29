@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { stageSavedFileDeletion } = require('./library.cjs');
+const { isValidSavedDownloadEntry, stageSavedFileDeletion } = require('./library.cjs');
 
 test('stages a regular saved file and restores it when the index update fails', async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sonic-library-rollback-'));
@@ -64,4 +64,19 @@ test('refuses directories and removes a saved-file symlink without following its
 
 test('rejects relative file paths', async () => {
   await assert.rejects(stageSavedFileDeletion('clip.mp4'), TypeError);
+});
+
+test('validates persisted saved-download records and rejects NUL-containing paths', () => {
+  const valid = {
+    id: 'saved-1',
+    filename: 'clip.mp4',
+    filePath: path.join(path.sep, 'tmp', 'clip.mp4'),
+    savedAt: new Date(0).toISOString()
+  };
+
+  assert.equal(isValidSavedDownloadEntry(valid), true);
+  assert.equal(isValidSavedDownloadEntry({ ...valid, filePath: 'relative/clip.mp4' }), false);
+  assert.equal(isValidSavedDownloadEntry({ ...valid, filePath: path.join(path.sep, 'tmp', 'clip.mp4\\0hidden') }), false);
+  assert.equal(isValidSavedDownloadEntry({ ...valid, filePath: null }), false);
+  assert.equal(isValidSavedDownloadEntry(null), false);
 });
