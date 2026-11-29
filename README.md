@@ -19,7 +19,7 @@
   <a href="https://github.com/KRISHBHADWAL/sonic-downloader/actions/workflows/ci.yml">
     <img src="https://github.com/KRISHBHADWAL/sonic-downloader/actions/workflows/ci.yml/badge.svg?branch=master" alt="CI status" />
   </a>
-  <img src="https://img.shields.io/badge/Node.js-22.12%2B-43853D?logo=node.js&logoColor=white" alt="Node.js 22.12 or newer" />
+  <img src="https://img.shields.io/badge/Node.js-22.22.2%2B-43853D?logo=node.js&logoColor=white" alt="Node.js 22.22.2 or newer" />
   <img src="https://img.shields.io/badge/React-18-20232A?logo=react&logoColor=61DAFB" alt="React 18" />
   <img src="https://img.shields.io/badge/Vite-8.4-646CFF?logo=vite&logoColor=white" alt="Vite 8.4" />
   <img src="https://img.shields.io/badge/Powered_by-yt--dlp-9B59B6" alt="Powered by yt-dlp" />
@@ -133,7 +133,7 @@ The progress bar reflects backend media preparation. Browser-native download pro
 
 ### Prerequisites
 
-- **Node.js 22.12 or newer**
+- **Node.js 22.22.2 or newer**
 - **Python 3.11 or newer**
 - **pip**
 - **Deno 2.3 or newer** (recommended for YouTube JavaScript challenge support; Node.js 22 or newer is also supported)

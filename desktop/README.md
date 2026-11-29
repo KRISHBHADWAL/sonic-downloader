@@ -4,7 +4,7 @@ The repository now includes a working Electron host for the same React interface
 
 ## Requirements
 
-- Node.js 22.12 or newer
+- Node.js 22.22.2 or newer
 - Python 3.11 or newer
 - yt-dlp installed in the Python environment used by Sonic Downloader
 - Deno 2.3 or newer (recommended) or Node.js 22 or newer on PATH for full YouTube JavaScript challenge support
@@ -38,7 +38,7 @@ npm run desktop:pack:dir
 npm run desktop:check
 ```
 
-The packaging command builds for the current host OS: Windows NSIS installer, macOS DMG, or Linux AppImage. The unpacked build is written to `release/`. Electron 45.5.0 and electron-builder 26.18.1 are pinned in the scripts/configuration so the desktop runtime is reproducible. Unsigned builds may show the normal operating-system trust warnings; production distribution should add platform signing and notarisation.
+The packaging command builds for the current host OS: Windows NSIS installer, macOS DMG, or Linux AppImage. The unpacked build is written to `release/`. The GitHub Actions workflow packages Linux and Windows unpacked builds and creates the Windows NSIS setup executable. Download the Windows installer artifact from the workflow run to install and smoke-test the app on Windows. Electron 45.5.0 and electron-builder 26.18.1 are pinned in the scripts/configuration so the desktop runtime is reproducible. Unsigned builds may show the normal operating-system trust warnings; production distribution should add platform signing and notarisation.
 
 ## Desktop features
 
