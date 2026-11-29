@@ -15,6 +15,7 @@ const MAX_OUTPUT = 2 * 1024 * 1024;
 const TIMEOUT_MS = Number(process.env.YTDLP_TIMEOUT_MS) || 600000;
 const DOWNLOAD_TICKET_TTL_MS = 10 * 60 * 1000;
 const downloadTickets = new Map();
+const activeDownloadFiles = new Set();
 const DEFAULT_DOWNLOAD_RETENTION_HOURS = 168;
 const configuredRetentionHours = process.env.DOWNLOAD_RETENTION_HOURS === undefined
   ? DEFAULT_DOWNLOAD_RETENTION_HOURS
@@ -145,6 +146,12 @@ function createDownloadTicket(filePath) {
   return ticket;
 }
 
+function beginDownloadTransfer(filePath) {
+  const resolvedPath = path.resolve(filePath);
+  activeDownloadFiles.add(resolvedPath);
+  return () => activeDownloadFiles.delete(resolvedPath);
+}
+
 /**
  * Remove only old, regular files directly inside the download directory.
  * Directories, symlinks, and files held by an unexpired download ticket are
@@ -165,9 +172,10 @@ function cleanupExpiredDownloads(baseDir = DOWNLOAD_DIR, maxAgeMs = DOWNLOAD_RET
   }
 
   const cutoff = Date.now() - maxAgeMs;
-  const activeFiles = new Set(
-    Array.from(downloadTickets.values(), ticket => path.resolve(ticket.filePath))
-  );
+  const activeFiles = new Set([
+    ...Array.from(downloadTickets.values(), ticket => path.resolve(ticket.filePath)),
+    ...activeDownloadFiles
+  ]);
   let removed = 0;
 
   for (const entry of entries) {
@@ -475,7 +483,9 @@ app.get('/download/:ticket', (req, res) => {
   }
 
   res.set('Cache-Control', 'no-store, private');
+  const finishTransfer = beginDownloadTransfer(filePath);
   res.download(filePath, ticket.downloadName, error => {
+    finishTransfer();
     if (!error) return;
     console.error('Unable to deliver completed download:', error.code || 'stream error');
     if (!res.headersSent && !res.destroyed) {
@@ -503,4 +513,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { app, validateVideoUrl, validateSoundCloudUrl, isSoundCloudOriginalDownloadAvailable, buildFormat, parseYtDlpProgress, resolveDownloadFile, createDownloadTicket, cleanupExpiredDownloads };
+module.exports = { app, validateVideoUrl, validateSoundCloudUrl, isSoundCloudOriginalDownloadAvailable, buildFormat, parseYtDlpProgress, resolveDownloadFile, createDownloadTicket, cleanupExpiredDownloads, beginDownloadTransfer };
