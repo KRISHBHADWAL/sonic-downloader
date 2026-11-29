@@ -86,6 +86,12 @@ test('accepts individual SoundCloud track URLs only', () => {
   assert.equal(validateSoundCloudUrl('https://soundcloud.com/artist/track').error, undefined);
   assert.equal(validateSoundCloudUrl('https://www.soundcloud.com/artist/track/s-abc123').error, undefined);
   assert.ok(validateSoundCloudUrl('https://soundcloud.com/sets/my-playlist').error);
+  assert.ok(validateSoundCloudUrl('https://soundcloud.com/artist/sets/my-playlist').error);
+  assert.ok(validateSoundCloudUrl('https://soundcloud.com/artist/albums/my-album').error);
+  assert.ok(validateSoundCloudUrl('https://soundcloud.com/artist/likes').error);
+  assert.ok(validateSoundCloudUrl('https://soundcloud.com/artist/reposts').error);
+  assert.ok(validateSoundCloudUrl('https://soundcloud.com/artist/tracks').error);
+  assert.ok(validateSoundCloudUrl('https://soundcloud.com/artist/followers').error);
   assert.ok(validateSoundCloudUrl('https://soundcloud.com.evil.test/artist/track').error);
   assert.ok(validateSoundCloudUrl('https://user:pass@soundcloud.com/artist/track').error);
   assert.ok(validateSoundCloudUrl('https://soundcloud.com:8443/artist/track').error);
