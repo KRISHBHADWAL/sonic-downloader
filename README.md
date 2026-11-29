@@ -332,19 +332,26 @@ Keep the frontend and backend origins aligned. For example, if the frontend is s
 
 ### Optional: signed-in SoundCloud session
 
-Some SoundCloud original-download requests may need your signed-in session. To configure your own local cookie file:
+Some SoundCloud original-download requests may need your signed-in session. Use a Netscape-format cookie file for your own SoundCloud account, obtained through a trusted local method.
 
-1. Obtain a Netscape-format cookie file for your own SoundCloud account using a trusted local method.
-2. Place it in the backend folder, for example `backend/soundcloud-cookies.txt`.
-3. Add this line to `backend/.env`:
+**Browser app / separately started backend**
+
+1. Place the file in the backend folder, for example `backend/soundcloud-cookies.txt`.
+2. Add this line to `backend/.env`:
 
    ```dotenv
    SOUNDCLOUD_COOKIES_FILE=./soundcloud-cookies.txt
    ```
 
-4. Restart the backend.
+3. Restart the backend.
 
-The path is resolved relative to the `backend/` directory. This setting is optional and unset by default. Cookie files provide access to your account: treat them like passwords, keep them private, and never commit or share them. The suggested filename is excluded by `.gitignore`.
+The path is resolved relative to the `backend/` directory.
+
+**Electron desktop app**
+
+Place the file at `<your application data folder>/soundcloud-cookies.txt`. The desktop host checks this location on startup and automatically configures the embedded backend to use it. See [desktop setup notes](desktop/README.md) for details.
+
+This setting is optional. Cookie files provide access to your account: treat them like passwords, keep them private, and never commit or share them. The suggested cookie filenames are excluded by `.gitignore`.
 
 ## 🔌 API reference
 
