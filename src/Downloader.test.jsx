@@ -48,6 +48,38 @@ afterEach(() => {
   delete window.sonicDesktop;
 });
 
+describe('source request lifecycle', () => {
+
+  it('aborts stale metadata analysis when the source URL changes', async () => {
+    let firstSignal;
+    axios.post
+      .mockImplementationOnce((_endpoint, _payload, config) => new Promise((_resolve, reject) => {
+        firstSignal = config.signal;
+        config.signal.addEventListener('abort', () => {
+          reject(Object.assign(new Error('Request cancelled'), { name: 'CanceledError' }));
+        }, { once: true });
+      }))
+      .mockResolvedValueOnce({
+        data: { title: 'Fresh source result', formats: [{ height: 720 }] }
+      });
+
+    render(<Downloader />);
+    const input = screen.getByLabelText('VIDEO SOURCE URL');
+    fireEvent.change(input, { target: { value: 'https://www.youtube.com/watch?v=old123' } });
+    fireEvent.click(screen.getByRole('button', { name: /analyse link/i }));
+    await waitFor(() => expect(firstSignal).toBeDefined());
+
+    fireEvent.change(input, { target: { value: 'https://www.youtube.com/watch?v=new123' } });
+    expect(firstSignal.aborted).toBe(true);
+    await waitFor(() => expect(screen.getByRole('button', { name: /analyse link/i })).toBeEnabled());
+
+    fireEvent.click(screen.getByRole('button', { name: /analyse link/i }));
+    expect(await screen.findByText('Fresh source result')).toBeInTheDocument();
+    expect(screen.queryByText('old source result')).not.toBeInTheDocument();
+  });
+
+});
+
 describe('video download journey', () => {
   it('loads video formats, streams progress, and opens the completed browser download', async () => {
     const { openedUrls } = captureBrowserDownloads();
@@ -243,6 +275,48 @@ describe('download workspace', () => {
     expect(document.querySelector('.video-preview-thumbnail')).toBeNull();
   });
 
+  it('sends a browser notification after a direct download only when notifications are enabled', async () => {
+    const { openedUrls } = captureBrowserDownloads();
+    const notification = vi.fn();
+    class MockNotification {
+      static permission = 'granted';
+      constructor(title, options) {
+        notification({ title, ...options });
+      }
+    }
+    vi.stubGlobal('Notification', MockNotification);
+    localStorage.setItem('sonic.preferences.v1', JSON.stringify({
+      notifications: true,
+      defaultResolution: '1080',
+      outputType: 'video',
+      audioFormat: 'mp3',
+      containerFormat: 'auto',
+      includeSubtitles: false,
+      subtitleLanguage: 'en'
+    }));
+    axios.post.mockResolvedValueOnce({
+      data: { title: 'Notification demo', formats: [{ height: 720 }] }
+    });
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(eventStreamResponse([
+      'event: complete\ndata: {"downloadUrl":"/download/notify-ticket","filename":"notify-demo.mp4","expiresInSeconds":600}'
+    ])));
+
+    render(<Downloader />);
+    fireEvent.change(screen.getByLabelText('VIDEO SOURCE URL'), {
+      target: { value: 'https://www.youtube.com/watch?v=notify123' }
+    });
+    fireEvent.click(screen.getByRole('button', { name: /analyse link/i }));
+    expect(await screen.findByText('Notification demo')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /download video/i }));
+
+    expect(await screen.findByText(/your file is ready/i)).toBeInTheDocument();
+    await waitFor(() => expect(notification).toHaveBeenCalledWith({
+      title: 'Sonic Downloader',
+      body: 'Your download is ready: notify-demo.mp4'
+    }));
+    expect(openedUrls).toEqual(['http://127.0.0.1:4000/download/notify-ticket']);
+  });
+
   it('supports direct audio-only downloads using the selected audio format', async () => {
     const { openedUrls } = captureBrowserDownloads();
     axios.post.mockResolvedValueOnce({
@@ -398,6 +472,7 @@ describe('download workspace', () => {
       })
     );
     expect(clickSpy).not.toHaveBeenCalled();
+    expect(window.sonicDesktop.notify).not.toHaveBeenCalled();
     expect(await screen.findByText('Saved on this computer')).toBeInTheDocument();
     expect(screen.getAllByText('desktop-demo.mp4').length).toBeGreaterThan(0);
 

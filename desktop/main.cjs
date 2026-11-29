@@ -22,7 +22,8 @@ const { executeFile } = require('./process.cjs');
 const {
   validateNativeDownloadRequest,
   validateExternalUrl,
-  isTrustedAppUrl
+  isTrustedAppUrl,
+  isAllowedRendererProtocolMethod
 } = require('./security.cjs');
 
 const APP_SCHEME = 'sonic';
@@ -95,6 +96,13 @@ function registerRendererProtocol() {
   ].join('; ');
 
   protocol.handle(APP_SCHEME, async request => {
+    if (!isAllowedRendererProtocolMethod(request.method)) {
+      return new Response('Method not allowed', {
+        status: 405,
+        headers: { Allow: 'GET' }
+      });
+    }
+
     let requestUrl;
     try {
       requestUrl = new URL(request.url);
@@ -352,12 +360,6 @@ function registerIpcHandlers() {
     } catch (error) {
       console.warn('File saved but local library index could not be updated:', error.code || error.message);
       libraryWarning = 'Your file was saved, but Sonic could not update its local library index.';
-    }
-    if (Notification.isSupported()) {
-      new Notification({
-        title: 'Sonic Downloader',
-        body: 'Saved ' + path.basename(result.filePath)
-      }).show();
     }
     return { cancelled: false, savedDownload, libraryWarning };
   });
