@@ -247,6 +247,7 @@ describe('download workspace', () => {
       target: { value: 'https://www.youtube.com/watch?v=nativequeue123' }
     });
     fireEvent.click(screen.getByRole('button', { name: /add to queue/i }));
+    await waitFor(() => expect(screen.getByRole('button', { name: /start queue/i })).toBeEnabled());
     fireEvent.click(screen.getByRole('button', { name: /start queue/i }));
 
     await waitFor(() => expect(desktopDownload).toHaveBeenCalledOnce());
