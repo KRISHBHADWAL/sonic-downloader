@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { validateVideoUrl, validateSoundCloudUrl, isSoundCloudOriginalDownloadAvailable, buildFormat, parseYtDlpProgress, resolveDownloadFile, createDownloadTicket, cleanupExpiredDownloads } = require('./server');
+const { validateVideoUrl, validateSoundCloudUrl, isSoundCloudOriginalDownloadAvailable, buildFormat, parseYtDlpProgress, resolveDownloadFile, createDownloadTicket, cleanupExpiredDownloads, beginDownloadTransfer } = require('./server');
 
 test('accepts supported HTTPS video URLs', () => {
   const result = validateVideoUrl('https://www.youtube.com/watch?v=abc123');
@@ -148,6 +148,30 @@ test('does not remove files when retention cleanup is disabled', () => {
     fs.utimesSync(file, oldTime, oldTime);
     assert.equal(cleanupExpiredDownloads(root, 0), 0);
     assert.equal(fs.existsSync(file), true);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+
+test('retention cleanup preserves files while a browser transfer is active', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sonic-active-transfer-'));
+  const file = path.join(root, 'in-flight.mp4');
+  try {
+    fs.writeFileSync(file, 'media');
+    const oldTime = new Date(Date.now() - 60 * 60 * 1000);
+    fs.utimesSync(file, oldTime, oldTime);
+
+    const finishTransfer = beginDownloadTransfer(file);
+    try {
+      assert.equal(cleanupExpiredDownloads(root, 30 * 60 * 1000), 0);
+      assert.equal(fs.existsSync(file), true);
+    } finally {
+      finishTransfer();
+    }
+
+    assert.equal(cleanupExpiredDownloads(root, 30 * 60 * 1000), 1);
+    assert.equal(fs.existsSync(file), false);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
