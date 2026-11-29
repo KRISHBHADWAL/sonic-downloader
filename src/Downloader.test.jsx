@@ -250,6 +250,13 @@ describe('download workspace', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: /start queue/i })).toBeEnabled());
     fireEvent.click(screen.getByRole('button', { name: /start queue/i }));
 
+    await waitFor(() => expect(axios.post).toHaveBeenCalledOnce());
+    expect(axios.post).toHaveBeenCalledWith(
+      'http://127.0.0.1:4000/video-info',
+      { url: 'https://www.youtube.com/watch?v=nativequeue123' },
+      expect.objectContaining({ signal: expect.anything() })
+    );
+    await waitFor(() => expect(global.fetch).toHaveBeenCalledOnce());
     await waitFor(() => expect(desktopDownload).toHaveBeenCalledOnce());
     expect(screen.getByRole('button', { name: /native save in progress/i })).toBeDisabled();
     expect(screen.getByText(/sonic is saving the prepared file/i)).toBeInTheDocument();
