@@ -1290,3 +1290,30 @@
 @media (max-width: 520px) {
   .video-preview-thumbnail { flex-basis: 88px; width: 88px; height: 52px; }
 }
+
+.desktop-library-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(140px, 190px);
+  gap: 9px;
+  margin: 12px 0;
+}
+.desktop-library-controls input,
+.desktop-library-controls select {
+  min-width: 0;
+  border: 1px solid rgba(132, 160, 196, 0.22);
+  border-radius: 7px;
+  padding: 9px 11px;
+  color: #e7f3ff;
+  background: rgba(4, 9, 22, 0.68);
+  font: inherit;
+  font-size: 11px;
+}
+.desktop-library-controls input::placeholder { color: #71839a; }
+.desktop-library-controls input:focus,
+.desktop-library-controls select:focus {
+  outline: 1px solid rgba(101, 242, 255, 0.6);
+  border-color: rgba(101, 242, 255, 0.5);
+}
+@media (max-width: 520px) {
+  .desktop-library-controls { grid-template-columns: 1fr; }
+}
