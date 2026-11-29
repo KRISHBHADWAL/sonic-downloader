@@ -181,11 +181,13 @@ const Downloader = () => {
     normalizePreferences(readStorage(STORAGE_KEYS.preferences, DEFAULT_PREFERENCES))
   );
   const [queueRunning, setQueueRunning] = useState(false);
+  const [queuePaused, setQueuePaused] = useState(false);
   const [loadingPlaylist, setLoadingPlaylist] = useState(false);
   const [playlistInfo, setPlaylistInfo] = useState(null);
   const [playlistSelected, setPlaylistSelected] = useState([]);
   const queueRef = useRef(queue);
   const queueRunningRef = useRef(false);
+  const queuePausedRef = useRef(false);
   const queueStopRequestedRef = useRef(false);
   const componentMountedRef = useRef(true);
   const activeControllerRef = useRef(null);
@@ -406,6 +408,8 @@ const Downloader = () => {
 
   const processQueue = async () => {
     if (queueRunningRef.current || !componentMountedRef.current || !desktopBackendReady) return;
+    queuePausedRef.current = false;
+    setQueuePaused(false);
     queueStopRequestedRef.current = false;
     queueRunningRef.current = true;
     setQueueRunning(true);
@@ -414,7 +418,7 @@ const Downloader = () => {
     let libraryWarningCount = 0;
 
     try {
-      while (componentMountedRef.current && !queueStopRequestedRef.current) {
+      while (componentMountedRef.current && !queueStopRequestedRef.current && !queuePausedRef.current) {
         const next = queueRef.current.find(item => item && item.status === 'queued');
         if (!next) break;
 
@@ -519,7 +523,16 @@ const Downloader = () => {
       }
     } finally {
       queueRunningRef.current = false;
-      if (componentMountedRef.current) setQueueRunning(false);
+      if (componentMountedRef.current) {
+        setQueueRunning(false);
+        if (queuePausedRef.current && queueRef.current.some(item => item.status === 'queued')) {
+          setVariant('info');
+          setMessage('Queue paused after the current item. Resume when you are ready.');
+        } else if (!queueRef.current.some(item => item.status === 'queued')) {
+          queuePausedRef.current = false;
+          setQueuePaused(false);
+        }
+      }
       if (componentMountedRef.current && libraryWarningCount) {
         setVariant('warning');
         setMessage(libraryWarningCount + ' file(s) were saved, but the local desktop library could not be updated. You can still use the saved file at its chosen location.');
@@ -545,6 +558,12 @@ const Downloader = () => {
 
   const cancelActiveDownload = () => {
     if (activeControllerRef.current) activeControllerRef.current.abort();
+  };
+
+  const pauseQueue = () => {
+    if (!queueRunningRef.current || !componentMountedRef.current) return;
+    queuePausedRef.current = true;
+    setQueuePaused(true);
   };
 
   const retryQueueItem = itemId => {
@@ -1076,7 +1095,8 @@ const Downloader = () => {
             <button type="button" className="neon-button neon-button--primary" onClick={() => { addQueueUrls(queueInput); setQueueInput(''); }} disabled={!queueInput.trim()}>ADD TO QUEUE</button>
           </div>
           <div className="queue-actions">
-            <button type="button" className="neon-button neon-button--download" onClick={processQueue} disabled={queueRunning || !desktopBackendReady || !queue.some(item => item.status === 'queued')}> {queueRunning ? 'QUEUE RUNNING' : 'START QUEUE'} </button>
+            <button type="button" className="neon-button neon-button--download" onClick={processQueue} disabled={queueRunning || !desktopBackendReady || !queue.some(item => item.status === 'queued')}> {queueRunning ? 'QUEUE RUNNING' : queuePaused ? 'RESUME QUEUE' : 'START QUEUE'} </button>
+            <button type="button" className="text-button" onClick={pauseQueue} disabled={!queueRunning || queuePaused}>PAUSE AFTER CURRENT</button>
             <button type="button" className="text-button" onClick={cancelActiveDownload} disabled={!queueRunning}>CANCEL CURRENT</button>
             <button type="button" className="text-button" onClick={() => updateQueue(current => current.filter(item => item.status !== 'completed'))}>CLEAR COMPLETED</button>
           </div>
