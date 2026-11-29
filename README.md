@@ -20,7 +20,7 @@
     <img src="https://github.com/KRISHBHADWAL/sonic-downloader/actions/workflows/ci.yml/badge.svg?branch=master" alt="CI status" />
   </a>
   <img src="https://img.shields.io/badge/Node.js-22.22.2%2B-43853D?logo=node.js&logoColor=white" alt="Node.js 22.22.2 or newer" />
-  <img src="https://img.shields.io/badge/React-18-20232A?logo=react&logoColor=61DAFB" alt="React 18" />
+  <img src="https://img.shields.io/badge/React-19-20232A?logo=react&logoColor=61DAFB" alt="React 19" />
   <img src="https://img.shields.io/badge/Vite-8.4-646CFF?logo=vite&logoColor=white" alt="Vite 8.4" />
   <img src="https://img.shields.io/badge/Powered_by-yt--dlp-9B59B6" alt="Powered by yt-dlp" />
 </p>
@@ -122,7 +122,7 @@ The progress bar reflects backend media preparation. Browser-native download pro
 
 | Layer | Technology | Purpose |
 |---|---|---|
-| Frontend | React 18 | Interactive two-mode interface |
+| Frontend | React 19 | Interactive two-mode interface |
 | Build tooling | Vite | Development server and production bundling |
 | Frontend tests | Vitest + Testing Library | UI and mode-switch tests |
 | Backend | Node.js + Express | URL validation, media-process orchestration, and file delivery |
