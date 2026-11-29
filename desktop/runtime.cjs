@@ -51,7 +51,7 @@ async function detectMediaRuntime(options = {}) {
     return failureStatus(
       python,
       '',
-      'Install Python 3.11 or newer, then run "' + installCommand + '".'
+      'Install Python 3.11 or newer, then run: ' + installCommand + '.'
     );
   }
 
@@ -59,7 +59,7 @@ async function detectMediaRuntime(options = {}) {
     return failureStatus(
       python,
       pythonVersion,
-      'Current yt-dlp requires Python 3.11 or newer. Install Python 3.11+ and then run "' + installCommand + '".'
+      'Current yt-dlp requires Python 3.11 or newer. Install Python 3.11+ and then run: ' + installCommand + '.'
     );
   }
 
@@ -71,7 +71,7 @@ async function detectMediaRuntime(options = {}) {
     return failureStatus(
       python,
       pythonVersion,
-      'yt-dlp is not installed in the selected Python environment. Run "' + installCommand + '".'
+      'yt-dlp is not installed in the selected Python environment. Run: ' + installCommand + '.'
     );
   }
 
@@ -104,7 +104,7 @@ async function detectMediaRuntime(options = {}) {
   const youtubeReady = ejsInstalled && Boolean(jsRuntime);
   const missing = [];
   if (!ejsInstalled) {
-    missing.push('Install the matching YouTube challenge scripts with "' + installCommand + '".');
+    missing.push('Install the yt-dlp-ejs challenge scripts by running: ' + installCommand + '.');
   }
   if (!jsRuntime) {
     missing.push('Install Deno 2.3 or newer (recommended), or Node.js 22 or newer, and make sure it is on PATH.');

@@ -42,7 +42,7 @@ function isTrustedAppUrl(value, scheme = 'sonic', host = 'app') {
 function resolveRendererAssetPath(rootDirectory, pathname) {
   if (typeof rootDirectory !== 'string' || typeof pathname !== 'string') return null;
   const root = path.resolve(rootDirectory);
-  const relativePath = pathname.replace(/^\\/+/, '') || 'index.html';
+  const relativePath = pathname.replace(/^\/+/, '') || 'index.html';
   const filePath = path.resolve(root, relativePath);
   const relative = path.relative(root, filePath);
 
