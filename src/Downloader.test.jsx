@@ -11,8 +11,14 @@ vi.mock('axios', () => ({
 function eventStreamResponse(events) {
   const payload = events.join('\n\n') + '\n\n';
   const bytes = new TextEncoder().encode(payload);
+  let sent = false;
   const reader = {
-    read: vi.fn().mockResolvedValue({ done: false, value: bytes }),
+    read: vi.fn().mockImplementation(async () => {
+      if (sent) return { done: true, value: undefined };
+      sent = true;
+      return { done: false, value: bytes };
+    }),
+    cancel: vi.fn().mockResolvedValue(undefined),
     releaseLock: vi.fn()
   };
 
@@ -467,14 +473,14 @@ describe('download workspace', () => {
     const fetchMock = vi.fn()
       .mockImplementationOnce(() => new Promise(resolve => { finishFirstFetch = resolve; }))
       .mockResolvedValueOnce(eventStreamResponse([
-        'event: complete\\ndata: {"downloadUrl":"/download/second-queue-ticket","filename":"second.mp4","expiresInSeconds":600}'
+        'event: complete\ndata: {"downloadUrl":"/download/second-queue-ticket","filename":"second.mp4","expiresInSeconds":600}'
       ]));
     vi.stubGlobal('fetch', fetchMock);
 
     render(<Downloader />);
     fireEvent.change(screen.getByLabelText(/paste multiple url/i), {
       target: {
-        value: 'https://www.youtube.com/watch?v=firstqueued\\nhttps://www.youtube.com/watch?v=secondqueued'
+        value: 'https://www.youtube.com/watch?v=firstqueued\nhttps://www.youtube.com/watch?v=secondqueued'
       }
     });
     fireEvent.click(screen.getByRole('button', { name: /add to queue/i }));
@@ -483,7 +489,7 @@ describe('download workspace', () => {
     await waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
     fireEvent.click(screen.getByRole('button', { name: /pause after current/i }));
     finishFirstFetch(eventStreamResponse([
-      'event: complete\\ndata: {"downloadUrl":"/download/first-queue-ticket","filename":"first.mp4","expiresInSeconds":600}'
+      'event: complete\ndata: {"downloadUrl":"/download/first-queue-ticket","filename":"first.mp4","expiresInSeconds":600}'
     ]));
 
     await waitFor(() => expect(screen.getAllByText('COMPLETED')).toHaveLength(1));
