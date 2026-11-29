@@ -115,7 +115,7 @@ flowchart TD
 4. The frontend starts the matching download endpoint and reads its Server-Sent Events.
 5. After yt-dlp finishes, the backend verifies that the output is a regular file inside the configured download directory.
 6. The backend creates a random, single-use download ticket that expires after 10 minutes.
-7. The browser opens the ticket URL and manages the final file transfer.
+7. In browser mode, the frontend opens the one-use ticket URL and the browser manages the final transfer. In desktop mode, the isolated Electron bridge passes the ticket to the native Save As handler, which writes the file to the chosen location.
 
 The progress bar reflects backend media preparation. Browser-native download progress takes over after the file is ready. The sequential queue records the hand-off to the browser, not whether the browser ultimately saved the file. Queue state, preferences and a 100-entry download hand-off history are stored locally in browser storage. The history includes both direct and queued downloads.
 
@@ -451,10 +451,14 @@ GitHub Actions runs the frontend tests, desktop security tests, relative-asset p
 
 | Issue | What to check |
 |---|---|
-| Frontend cannot reach the API | Confirm the backend is running on port `4000` and that `VITE_API_BASE_URL` and `CORS_ORIGIN` match your local URLs. |
+| Frontend cannot reach the API | Confirm the backend is running on port `4000` and that `VITE_API_BASE_URL` and `CORS_ORIGIN` match your local URLs exactly. |
+| Desktop says the media engine is not ready | Install Python 3.11+ and `yt-dlp[default]` in the selected Python environment, then use **CHECK AGAIN** or restart the app. |
+| YouTube is failing or has limited support | Install yt-dlp's EJS support with `yt-dlp[default]` and make sure Deno 2.3+ (recommended) or Node.js 22+ is on PATH. |
 | yt-dlp cannot start | Install yt-dlp in the Python environment selected by `PYTHON_COMMAND`; on Windows, use `PYTHON_COMMAND=py`. |
+| Audio extraction, remuxing, or subtitles fail | Install FFmpeg and make sure it is available to the same environment that runs yt-dlp. |
+| Playlist scan returns no supported entries | Check that the playlist/set is public and from a supported source. Only the first 200 supported items are imported. |
 | SoundCloud track is marked stream-only | The uploader may not have enabled downloads. Check whether SoundCloud itself offers a download action while signed in. |
-| SoundCloud original download still fails | Confirm your local `SOUNDCLOUD_COOKIES_FILE` points to a valid, current Netscape-format cookie file for your own signed-in account. |
+| SoundCloud original download still fails | Confirm your cookie file is valid and current, and that it is configured for the browser backend or placed in the desktop app's user-data folder. |
 | Download ticket is invalid or expired | Start a new download. Tickets are single-use and expire after 10 minutes. |
 
 ## 🛡️ Security & permissions
@@ -481,13 +485,18 @@ sonic-downloader/
 │   └── sonic-banner.gif
 ├── desktop/
 │   ├── main.cjs
+│   ├── preload.cjs
 │   ├── runtime.cjs
 │   ├── runtime.test.cjs
-│   ├── preload.cjs
+│   ├── process.cjs
+│   ├── process.test.cjs
+│   ├── library.cjs
+│   ├── library.test.cjs
 │   ├── security.cjs
 │   ├── security.test.cjs
 │   ├── electron-builder.yml
 │   ├── check-build.cjs
+│   ├── check-package.cjs
 │   └── README.md
 ├── src/
 │   ├── downloads/
@@ -499,6 +508,7 @@ sonic-downloader/
 │   ├── App.jsx
 │   ├── App.test.jsx
 │   ├── Downloader.jsx
+│   ├── Downloader.test.jsx
 │   ├── Downloader.css
 │   ├── index.css
 │   └── index.jsx
@@ -506,12 +516,15 @@ sonic-downloader/
 │   ├── server.js
 │   ├── server.test.js
 │   ├── .env.example
+│   ├── package.json
+│   ├── package-lock.json
 │   └── README.md
 ├── .github/
 │   └── workflows/
 │       └── ci.yml
 ├── index.html
 ├── package.json
+├── package-lock.json
 ├── vite.config.mjs
 └── README.md
 ```
