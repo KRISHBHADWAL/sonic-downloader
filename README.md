@@ -357,7 +357,7 @@ npm test
 | `npm run desktop:pack:dir` | Root | Build an unpacked host-OS app for testing |
 | `npm run desktop:check` | Root | Check desktop sources and relative production assets |
 
-The pull-request CI builds an unpacked Linux desktop app, verifies the backend entrypoint and its Express/CORS dependencies are inside the package, and uploads it as the `sonic-downloader-linux-unpacked` workflow artifact.
+The pull-request CI builds and validates both Linux and Windows desktop packages. It uploads the Linux `sonic-downloader-linux-unpacked` artifact, the Windows `sonic-downloader-windows-unpacked` artifact, and the Windows `sonic-downloader-windows-installer` NSIS setup executable. Artifacts are retained for 14 days.
 | `npm start` | `backend/` | Start the Express API |
 | `npm test` | `backend/` | Run backend tests |
 
