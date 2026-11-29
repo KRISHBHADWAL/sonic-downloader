@@ -3,10 +3,13 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
+const fs = require('node:fs');
+const os = require('node:os');
 const {
   DOWNLOAD_TICKET_PATH,
   isTrustedAppUrl,
   resolveRendererAssetPath,
+  resolveTrustedRendererAssetPath,
   sanitizeDownloadFilename,
   validateNativeDownloadRequest,
   validateExternalUrl
@@ -33,6 +36,34 @@ test('resolves renderer assets only within the packaged application directory', 
   assert.equal(resolveRendererAssetPath(root, '/..'), null);
   assert.equal(resolveRendererAssetPath(root, '/assets/../../secret.txt'), null);
   assert.equal(resolveRendererAssetPath(root, null), null);
+});
+
+
+test('rejects renderer assets whose symlink resolves outside the app directory', async () => {
+  const parent = fs.mkdtempSync(path.join(os.tmpdir(), 'sonic-renderer-assets-'));
+  const root = path.join(parent, 'dist');
+  const outside = path.join(parent, 'outside');
+  try {
+    fs.mkdirSync(root);
+    fs.mkdirSync(outside);
+    fs.writeFileSync(path.join(root, 'index.html'), '<html>ok</html>');
+    fs.writeFileSync(path.join(outside, 'secret.js'), 'secret');
+    fs.symlinkSync(
+      path.join(outside, 'secret.js'),
+      path.join(root, 'linked.js'),
+      'file'
+    );
+
+    assert.equal(
+      await resolveTrustedRendererAssetPath(root, '/index.html'),
+      await fs.promises.realpath(path.join(root, 'index.html'))
+    );
+    assert.equal(await resolveTrustedRendererAssetPath(root, '/linked.js'), null);
+    assert.equal(await resolveTrustedRendererAssetPath(root, '/../outside/secret.js'), null);
+    assert.equal(await resolveTrustedRendererAssetPath(root, '/missing.js'), null);
+  } finally {
+    fs.rmSync(parent, { recursive: true, force: true });
+  }
 });
 
 test('accepts only one-time download tickets on the embedded loopback API', () => {

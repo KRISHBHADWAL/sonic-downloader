@@ -112,7 +112,7 @@ function registerRendererProtocol() {
     } catch {
       return new Response('Bad path', { status: 400 });
     }
-    const filePath = require('./security.cjs').resolveRendererAssetPath(root, pathname);
+    const filePath = await resolveTrustedRendererAssetPath(root, pathname);
     if (!filePath) return new Response('Forbidden', { status: 403 });
 
     try {
