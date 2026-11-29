@@ -238,8 +238,14 @@ const Downloader = () => {
         url: url.trim(),
         mode
       }, { timeout: 120000 });
-      setPlaylistInfo({ ...response.data, mode });
-      setPlaylistSelected((response.data.entries || []).map(entry => entry.url));
+      const entries = Array.isArray(response.data && response.data.entries)
+        ? response.data.entries.filter(entry => entry && typeof entry.url === 'string')
+        : [];
+      if (!entries.length) {
+        throw new Error('No supported individual items were found in this playlist.');
+      }
+      setPlaylistInfo({ ...(response.data || {}), mode, entries });
+      setPlaylistSelected(entries.map(entry => entry.url));
       setVariant('success');
       setMessage('Playlist scanned. Select the individual items to add to your queue.');
     } catch (error) {
@@ -666,7 +672,7 @@ const Downloader = () => {
 
           {message && <div className={'notice notice--' + variant} role="status">{message}</div>}
 
-          {playlistInfo && (
+          {playlistInfo && Array.isArray(playlistInfo.entries) && (
             <section className="playlist-result" aria-label="Playlist item selection">
               <div className="workspace-heading">
                 <div><span className="panel-kicker">PLAYLIST IMPORT</span><h3>{playlistInfo.title}</h3></div>

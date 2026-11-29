@@ -103,7 +103,7 @@ describe('SoundCloud music journey', () => {
 
     render(<Downloader />);
     fireEvent.click(screen.getByRole('tab', { name: /music/i }));
-    fireEvent.change(screen.getByLabelText('SOUNDCLOUD TRACK URL'), {
+    fireEvent.change(screen.getByLabelText('SOUNDCLOUD TRACK OR SET URL'), {
       target: { value: 'https://soundcloud.com/demo/demo-track' }
     });
     fireEvent.click(screen.getByRole('button', { name: /scan track/i }));
@@ -140,7 +140,7 @@ describe('SoundCloud music journey', () => {
 
     render(<Downloader />);
     fireEvent.click(screen.getByRole('tab', { name: /music/i }));
-    fireEvent.change(screen.getByLabelText('SOUNDCLOUD TRACK URL'), {
+    fireEvent.change(screen.getByLabelText('SOUNDCLOUD TRACK OR SET URL'), {
       target: { value: 'https://soundcloud.com/demo/stream-only-track' }
     });
     fireEvent.click(screen.getByRole('button', { name: /scan track/i }));
@@ -167,7 +167,7 @@ describe('SoundCloud music journey', () => {
 
     render(<Downloader />);
     fireEvent.click(screen.getByRole('tab', { name: /music/i }));
-    fireEvent.change(screen.getByLabelText('SOUNDCLOUD TRACK URL'), {
+    fireEvent.change(screen.getByLabelText('SOUNDCLOUD TRACK OR SET URL'), {
       target: { value: 'https://soundcloud.com/demo/downloadable-track' }
     });
     fireEvent.click(screen.getByRole('button', { name: /scan track/i }));

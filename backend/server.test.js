@@ -156,7 +156,8 @@ test('accepts only supported YouTube playlist URLs for video playlist imports', 
   assert.equal(validatePlaylistUrl('video', 'https://www.youtube.com/playlist?list=PL123456').error, undefined);
   assert.ok(validatePlaylistUrl('video', 'https://www.youtube.com/watch?v=abc123').error);
   assert.ok(validatePlaylistUrl('video', 'https://example.com/playlist?list=PL123456').error);
-  assert.ok(validatePlaylistUrl('music', 'https://soundcloud.com/artist/sets/favorites').error);
+  assert.equal(validatePlaylistUrl('music', 'https://soundcloud.com/artist/sets/favorites').error, undefined);
+  assert.ok(validatePlaylistUrl('other', 'https://soundcloud.com/artist/sets/favorites').error);
 });
 
 test('normalizes playlist entries to unique, allowlisted individual URLs', () => {
