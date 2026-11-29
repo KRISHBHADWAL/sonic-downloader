@@ -10,7 +10,7 @@ function isValidSavedDownloadEntry(item) {
     typeof item.id === 'string' &&
     typeof item.filename === 'string' &&
     typeof item.filePath === 'string' &&
-    !item.filePath.includes('\\0') &&
+    !item.filePath.includes('\0') &&
     path.isAbsolute(item.filePath) &&
     typeof item.savedAt === 'string'
   );
