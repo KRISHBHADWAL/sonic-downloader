@@ -57,12 +57,14 @@ Both modes share the same neon interface, live preparation progress, secure file
 | Feature | Details |
 |---|---|
 | **Two-mode switch** | Switch between VIDEO and MUSIC without leaving the page. Each mode presents the controls relevant to that media type. |
-| **Format discovery** | Retrieves media metadata before starting a download. |
+| **Format discovery** | Retrieves media metadata before starting a download, including available subtitle languages. |
+| **Video/audio output** | Download a selected video container or extract audio as MP3, M4A, or Opus. Audio extraction requires FFmpeg. |
+| **Subtitle embedding** | Select available manual or automatic caption languages and embed them into video output with FFmpeg. |
 | **Live progress** | Streams yt-dlp preparation progress to the animated progress bar using Server-Sent Events. |
 | **Native file delivery** | Same-origin checked downloads use the browser by default; an optional isolated desktop bridge is ready for a future native wrapper. |
 | **Queue and batch input** | Add multiple URLs, process them one at a time, cancel the current item, retry failures, and remove completed items. |
 | **Playlist import** | Import YouTube playlists and SoundCloud sets (up to 200 items), select individual entries, and queue them for separate validation and download. |
-| **Local history** | Keep the last 100 completed queue downloads in browser storage and queue a previous URL again. |
+| **Local history** | Keep the last 100 direct and queued download hand-offs in browser storage and queue a previous URL again. |
 | **Preferences and notifications** | Persist a default queue video quality and opt in to browser desktop notifications. |
 | **Cyberpunk UI** | Dark interface, neon cyan and violet accents, pink SoundCloud mode, animated status details, and responsive layouts. |
 | **Local-first execution** | The React interface and Express API run on your machine. |
@@ -71,11 +73,11 @@ Both modes share the same neon interface, live preparation progress, secure file
 
 SoundCloud music mode intentionally supports **original downloadable track files**, not stream capture.
 
-- Only individual track URLs are accepted; playlist and profile URLs are rejected.
+- The direct track inspection and download endpoints accept individual track URLs. SoundCloud sets are handled by a separate import endpoint that expands them into individual track URLs.
 - The API checks for SoundCloud's original `download` format.
 - The download endpoint explicitly requests that format. It does not fall back to regular audio streams or HLS.
 - When no original download is available, the UI marks the track as stream-only and disables the download action.
-- SoundCloud's download flow requires a signed-in listener, and the uploader must have enabled downloads. SoundCloud does not provide whole-playlist downloads through this flow.
+- SoundCloud's original-download flow requires a signed-in listener, and the uploader must have enabled downloads. The set importer does not download a playlist as a single job: every selected entry is checked and downloaded independently through the existing original-file-only endpoints.
 
 See [SoundCloud's download guidance](https://help.soundcloud.com/hc/en-us/articles/115003448787-Downloading-tracks).
 
@@ -111,7 +113,7 @@ flowchart TD
 6. The backend creates a random, single-use download ticket that expires after 10 minutes.
 7. The browser opens the ticket URL and manages the final file transfer.
 
-The progress bar reflects backend media preparation. Browser-native download progress takes over after the file is ready.
+The progress bar reflects backend media preparation. Browser-native download progress takes over after the file is ready. The sequential queue records the hand-off to the browser, not whether the browser ultimately saved the file. Queue state, preferences and a 100-entry download hand-off history are stored locally in browser storage. The history includes both direct and queued downloads.
 
 ## 🧰 Tech stack
 
@@ -234,7 +236,7 @@ The path is resolved relative to the `backend/` directory. This setting is optio
 | Method | Endpoint | Mode | Purpose |
 |:--:|---|:--:|---|
 | `GET` | `/health` | Both | Returns API health status. |
-| `POST` | `/video-info` | Video | Returns title, duration, thumbnail, and available video formats. |
+| `POST` | `/video-info` | Video | Returns title, duration, thumbnail, available video formats, and subtitle languages. |
 | `POST` | `/playlist-info` | Video or music | Expands a YouTube playlist or SoundCloud set into up to 200 validated individual item URLs. |
 | `POST` | `/download` | Video | Accepts a video URL, resolution, and optional FPS; streams progress and completion/failure events. |
 | `POST` | `/music-info` | Music | Returns SoundCloud track metadata and original-download availability. |
@@ -243,7 +245,7 @@ The path is resolved relative to the `backend/` directory. This setting is optio
 
 ### Video request example
 
-`POST /video-info` and `POST /download` accept the video URL. The download request also includes the selected resolution and optional frame rate:
+`POST /video-info` and `POST /download` accept a supported video URL. The normal video request includes the selected resolution and optional frame rate:
 
 ```json
 {
@@ -252,6 +254,18 @@ The path is resolved relative to the `backend/` directory. This setting is optio
   "fps": null
 }
 ```
+
+Optional video settings are `containerFormat` (`auto`, `mp4`, `mkv`, or `webm`), `includeSubtitles` (`true` or `false`), and `subtitleLanguage` (a language code or `all`). To extract audio only, send:
+
+```json
+{
+  "url": "https://www.youtube.com/watch?v=VIDEO_ID",
+  "mediaType": "audio",
+  "audioFormat": "mp3"
+}
+```
+
+Audio extraction supports MP3, M4A, and Opus. Container merging, audio conversion, and subtitle embedding require FFmpeg to be installed in the environment used by yt-dlp.
 
 ### SoundCloud request example
 
@@ -275,7 +289,7 @@ Both download endpoints return an event stream. The queue runs one item at a tim
 | `complete` | Temporary `downloadUrl`, filename, and ticket expiry |
 | `failure` | Safe error message explaining why preparation failed |
 
-The frontend checks that the returned download URL resolves to the configured API origin before opening it.
+The frontend checks that the returned download URL resolves to the configured API origin before opening it. A future desktop host can provide the optional `window.sonicDesktop.download({ url, filename })` bridge; otherwise standard browser download behavior is used.
 
 ## 🧪 Development & tests
 

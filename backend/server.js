@@ -185,6 +185,40 @@ function buildFormat(resolution, fpsInput) {
   return 'bestvideo' + height + fps + '+bestaudio/best' + height + fps;
 }
 
+
+function validateVideoDownloadOptions(body) {
+  const request = body && typeof body === 'object' ? body : {};
+  const mediaType = String(request.mediaType || 'video').toLowerCase();
+  const resolution = String(request.resolution || '');
+  const fps = request.fps && request.fps !== 'Any'
+    ? String(request.fps).replace(/fps$/i, '')
+    : null;
+  const heightValue = Number(resolution);
+  const fpsValue = fps === null ? null : Number(fps);
+  const containerFormat = String(request.containerFormat || 'auto').toLowerCase();
+  const audioFormat = String(request.audioFormat || 'mp3').toLowerCase();
+  const includeSubtitles = request.includeSubtitles === true;
+  const subtitleLanguage = String(request.subtitleLanguage || 'en').trim();
+
+  if (!['video', 'audio'].includes(mediaType)) return { error: 'Choose video or audio output.' };
+  if (mediaType === 'video' && (!/^\d+$/.test(resolution) || !Number.isFinite(heightValue) || heightValue < 1 || heightValue > 4320)) {
+    return { error: 'Choose a valid resolution between 1p and 4320p.' };
+  }
+  if (!['mp3', 'm4a', 'opus'].includes(audioFormat)) return { error: 'Choose a supported audio format.' };
+  if (mediaType === 'audio' && includeSubtitles) return { error: 'Subtitles are available for video output only.' };
+  if (fps !== null && (!Number.isFinite(fpsValue) || fpsValue < 1 || fpsValue > 240)) {
+    return { error: 'Choose a valid frame rate.' };
+  }
+  if (!['auto', 'mp4', 'mkv', 'webm'].includes(containerFormat)) {
+    return { error: 'Choose a supported output container.' };
+  }
+  if (includeSubtitles && !/^(?:all|[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})?)$/.test(subtitleLanguage)) {
+    return { error: 'Choose a valid subtitle language code.' };
+  }
+
+  return { mediaType, resolution, fps, containerFormat, audioFormat, includeSubtitles, subtitleLanguage };
+}
+
 function parseYtDlpProgress(line) {
   const match = String(line).match(/\[download\]\s+(\d{1,3}(?:\.\d+)?)%/i);
   if (!match) return null;
@@ -444,7 +478,11 @@ app.post('/video-info', (req, res) => {
         title: info.title || 'Untitled video',
         duration: info.duration || null,
         thumbnail: info.thumbnail || null,
-        formats
+        formats,
+        subtitleLanguages: [...new Set([
+          ...Object.keys(info.subtitles || {}),
+          ...Object.keys(info.automatic_captions || {})
+        ])].filter(language => typeof language === 'string').sort().slice(0, 50)
       };
     }
   );
@@ -563,19 +601,9 @@ app.post('/download', (req, res) => {
   const checked = validateVideoUrl(req.body && req.body.url);
   if (checked.error) return res.status(400).json({ error: checked.error });
 
-  const resolution = String((req.body && req.body.resolution) || '');
-  const fps = req.body && req.body.fps && req.body.fps !== 'Any'
-    ? String(req.body.fps).replace(/fps$/i, '')
-    : null;
-  const heightValue = Number(resolution);
-  const fpsValue = fps === null ? null : Number(fps);
-
-  if (!/^\d+$/.test(resolution) || !Number.isFinite(heightValue) || heightValue < 1 || heightValue > 4320) {
-    return res.status(400).json({ error: 'Choose a valid resolution between 1p and 4320p.' });
-  }
-  if (fps !== null && (!Number.isFinite(fpsValue) || fpsValue < 1 || fpsValue > 240)) {
-    return res.status(400).json({ error: 'Choose a valid frame rate.' });
-  }
+  const options = validateVideoDownloadOptions(req.body);
+  if (options.error) return res.status(400).json({ error: options.error });
+  const { mediaType, resolution, fps, containerFormat, audioFormat, includeSubtitles, subtitleLanguage } = options;
 
   res.status(200).set({
     'Content-Type': 'text/event-stream; charset=utf-8',
@@ -586,15 +614,26 @@ app.post('/download', (req, res) => {
   if (typeof res.flushHeaders === 'function') res.flushHeaders();
   sendSseEvent(res, 'progress', { percent: 0, stage: 'Connecting to platform' });
 
-  runYtDlp([
+  const downloadArgs = [
     '--no-playlist',
     '--no-warnings',
-    '--newline',
-    '--format', buildFormat(resolution, fps),
-    '--output', '%(title).150B [%(id)s].%(ext)s',
+    '--newline'
+  ];
+  if (mediaType === 'audio') {
+    downloadArgs.push('--extract-audio', '--audio-format', audioFormat, '--format', 'bestaudio/best');
+  } else {
+    if (containerFormat !== 'auto') downloadArgs.push('--remux-video', containerFormat);
+    if (includeSubtitles) {
+      downloadArgs.push('--write-subs', '--write-auto-subs', '--embed-subs', '--sub-langs', subtitleLanguage, '--sub-format', 'srt/best');
+    }
+    downloadArgs.push('--format', buildFormat(resolution, fps));
+  }
+  downloadArgs.push('--output', '%(title).150B [%(id)s].%(ext)s',
     '--print', 'after_move:filepath',
     checked.url
-  ], res, stdout => {
+  );
+
+  runYtDlp(downloadArgs, res, stdout => {
     const reportedPath = stdout.split(/\r?\n/).map(line => line.trim()).filter(Boolean).pop();
     return { downloadPath: reportedPath };
   }, {
@@ -654,4 +693,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { app, validateVideoUrl, validateSoundCloudUrl, validateSoundCloudPlaylistUrl, validatePlaylistUrl, normalizePlaylistEntries, isSoundCloudOriginalDownloadAvailable, buildFormat, parseYtDlpProgress, resolveDownloadFile, createDownloadTicket, cleanupExpiredDownloads, beginDownloadTransfer };
+module.exports = { app, validateVideoUrl, validateSoundCloudUrl, validateSoundCloudPlaylistUrl, validatePlaylistUrl, normalizePlaylistEntries, validateVideoDownloadOptions, isSoundCloudOriginalDownloadAvailable, buildFormat, parseYtDlpProgress, resolveDownloadFile, createDownloadTicket, cleanupExpiredDownloads, beginDownloadTransfer };

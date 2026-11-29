@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { validateVideoUrl, validateSoundCloudUrl, validateSoundCloudPlaylistUrl, validatePlaylistUrl, normalizePlaylistEntries, isSoundCloudOriginalDownloadAvailable, buildFormat, parseYtDlpProgress, resolveDownloadFile, createDownloadTicket, cleanupExpiredDownloads, beginDownloadTransfer } = require('./server');
+const { validateVideoUrl, validateSoundCloudUrl, validateSoundCloudPlaylistUrl, validatePlaylistUrl, normalizePlaylistEntries, validateVideoDownloadOptions, isSoundCloudOriginalDownloadAvailable, buildFormat, parseYtDlpProgress, resolveDownloadFile, createDownloadTicket, cleanupExpiredDownloads, beginDownloadTransfer } = require('./server');
 
 test('accepts supported HTTPS video URLs', () => {
   const result = validateVideoUrl('https://www.youtube.com/watch?v=abc123');
@@ -25,6 +25,72 @@ test('rejects embedded credentials and custom ports', () => {
 test('rejects malformed and oversized URLs', () => {
   assert.ok(validateVideoUrl('not a URL').error);
   assert.ok(validateVideoUrl('https://youtube.com/' + 'a'.repeat(2050)).error);
+});
+
+
+test('validates optional video container and subtitle settings', () => {
+  assert.deepEqual(validateVideoDownloadOptions({
+    resolution: '1080',
+    fps: '29.97fps',
+    containerFormat: 'mp4',
+    includeSubtitles: true,
+    subtitleLanguage: 'en-US'
+  }), {
+    mediaType: 'video',
+    resolution: '1080',
+    fps: '29.97',
+    containerFormat: 'mp4',
+    audioFormat: 'mp3',
+    includeSubtitles: true,
+    subtitleLanguage: 'en-US'
+  });
+  assert.deepEqual(validateVideoDownloadOptions({ resolution: '720', fps: null }), {
+    mediaType: 'video',
+    resolution: '720',
+    fps: null,
+    containerFormat: 'auto',
+    audioFormat: 'mp3',
+    includeSubtitles: false,
+    subtitleLanguage: 'en'
+  });
+  assert.ok(validateVideoDownloadOptions({ resolution: '1080', containerFormat: 'exe' }).error);
+  assert.ok(validateVideoDownloadOptions({ resolution: '1080', includeSubtitles: true, subtitleLanguage: 'en; --exec' }).error);
+  assert.ok(validateVideoDownloadOptions({ resolution: '0' }).error);
+});
+
+
+test('supports optional video containers and embedded subtitles', () => {
+  assert.deepEqual(validateVideoDownloadOptions({
+    resolution: '1080',
+    fps: '29.97fps',
+    containerFormat: 'mp4',
+    includeSubtitles: true,
+    subtitleLanguage: 'en-US'
+  }), {
+    mediaType: 'video',
+    resolution: '1080',
+    fps: '29.97',
+    containerFormat: 'mp4',
+    audioFormat: 'mp3',
+    includeSubtitles: true,
+    subtitleLanguage: 'en-US'
+  });
+  assert.ok(validateVideoDownloadOptions({ resolution: '1080', containerFormat: 'exe' }).error);
+  assert.ok(validateVideoDownloadOptions({ resolution: '1080', includeSubtitles: true, subtitleLanguage: 'en; --exec' }).error);
+});
+
+test('supports audio-only extraction in allowed output formats', () => {
+  assert.deepEqual(validateVideoDownloadOptions({ mediaType: 'audio', audioFormat: 'opus' }), {
+    mediaType: 'audio',
+    resolution: '',
+    fps: null,
+    containerFormat: 'auto',
+    audioFormat: 'opus',
+    includeSubtitles: false,
+    subtitleLanguage: 'en'
+  });
+  assert.ok(validateVideoDownloadOptions({ mediaType: 'audio', audioFormat: 'wav' }).error);
+  assert.ok(validateVideoDownloadOptions({ mediaType: 'audio', includeSubtitles: true }).error);
 });
 
 test('builds expected format selectors, including decimal FPS', () => {

@@ -8,9 +8,9 @@ describe('URL batch parsing', () => {
     expect(parseUrlList('https://youtube.com/watch?v=one\nhttps://soundcloud.com/a/b, https://youtube.com/watch?v=two;').urls)
       .toEqual(['https://youtube.com/watch?v=one', 'https://soundcloud.com/a/b', 'https://youtube.com/watch?v=two']);
   });
-  it('rejects non-web and malformed entries and strips fragments', () => {
-    const result = parseUrlList('file:///etc/passwd\nnot-a-url\nhttps://youtube.com/watch?v=one#section');
-    expect(result.invalid).toEqual(['file:///etc/passwd', 'not-a-url']);
+  it('rejects non-web, malformed, credential-bearing, custom-port, and oversized entries', () => {
+    const result = parseUrlList('file:///etc/passwd\nnot-a-url\nhttps://user:pass@youtube.com/watch?v=x\nhttps://youtube.com:8443/watch?v=x\n' + 'https://youtube.com/' + 'x'.repeat(2050) + '\nhttps://youtube.com/watch?v=one#section');
+    expect(result.invalid).toHaveLength(5);
     expect(result.urls).toEqual(['https://youtube.com/watch?v=one']);
   });
   it('removes duplicate URLs within a pasted batch', () => {
@@ -24,9 +24,19 @@ describe('queue items', () => {
     expect(result.items).toHaveLength(1);
     expect(result.items[0]).toMatchObject({ url: 'https://youtube.com/watch?v=one', mode: 'video', status: 'queued', addedAt: new Date(1000).toISOString(), attempts: 0, error: '' });
   });
-  it('does not add URLs already present in the queue', () => {
-    const result = createQueueItems(['https://youtube.com/watch?v=one', 'https://youtube.com/watch?v=two'], 'video', [{ url: 'https://youtube.com/watch?v=one' }]);
-    expect(result.items.map(item => item.url)).toEqual(['https://youtube.com/watch?v=two']);
+  it('does not add URLs already queued but permits a completed URL to be queued again', () => {
+    const result = createQueueItems([
+      'https://youtube.com/watch?v=one',
+      'https://youtube.com/watch?v=two',
+      'https://youtube.com/watch?v=three'
+    ], 'video', [
+      { url: 'https://youtube.com/watch?v=one', status: 'queued' },
+      { url: 'https://youtube.com/watch?v=two', status: 'completed' }
+    ]);
+    expect(result.items.map(item => item.url)).toEqual([
+      'https://youtube.com/watch?v=two',
+      'https://youtube.com/watch?v=three'
+    ]);
     expect(result.duplicates).toBe(1);
   });
 });

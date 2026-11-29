@@ -1,5 +1,5 @@
 export const STORAGE_KEYS = { queue: 'sonic.downloadQueue.v1', history: 'sonic.downloadHistory.v1', preferences: 'sonic.preferences.v1' };
-export const DEFAULT_PREFERENCES = { defaultResolution: '1080', notifications: false };
+export const DEFAULT_PREFERENCES = { defaultResolution: '1080', notifications: false, outputType: 'video', audioFormat: 'mp3', containerFormat: 'auto', includeSubtitles: false, subtitleLanguage: 'en' };
 export function readStorage(key, fallback) {
   try { if (typeof localStorage === 'undefined') return fallback; const value = localStorage.getItem(key); return value === null ? fallback : JSON.parse(value); }
   catch { return fallback; }
@@ -13,7 +13,12 @@ export function parseUrlList(input) {
   for (const candidate of String(input || '').split(/[\r\n,;]+/)) {
     const raw = candidate.trim(); if (!raw) continue;
     let parsed; try { parsed = new URL(raw); } catch { invalid.push(raw); continue; }
-    if (!['http:', 'https:'].includes(parsed.protocol) || !parsed.hostname) { invalid.push(raw); continue; }
+    if (!['http:', 'https:'].includes(parsed.protocol) ||
+        !parsed.hostname ||
+        raw.length > 2048 ||
+        parsed.username ||
+        parsed.password ||
+        parsed.port) { invalid.push(raw); continue; }
     parsed.hash = ''; const normalized = parsed.toString();
     if (seen.has(normalized)) continue; seen.add(normalized); urls.push(normalized);
   }
