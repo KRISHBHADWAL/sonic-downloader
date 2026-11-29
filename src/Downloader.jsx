@@ -740,21 +740,28 @@ const Downloader = () => {
             <form className="quality-form" onSubmit={startDownload}>
               <div className="section-divider"><span>02 / OUTPUT CONFIGURATION</span><span className="ready-indicator">{preferences.outputType === 'audio' ? 'AUDIO EXTRACTION READY' : 'FORMATS READY'}</span></div>
               <div className="video-title">{videoTitle}</div>
+              {preferences.outputType === 'audio' && (
+                <p className="workspace-note">Audio-only output: {String(preferences.audioFormat || 'mp3').toUpperCase()}. FFmpeg is required for conversion.</p>
+              )}
               <div className="quality-grid">
-                <div className="input-block">
-                  <label htmlFor="resolution">VIDEO QUALITY</label>
-                  <select id="resolution" value={resolution} onChange={event => { setResolution(event.target.value); setFps('Any'); }}>
-                    {resolutions.map(item => <option key={item} value={item}>{item}p</option>)}
-                  </select>
-                </div>
-                <div className="input-block">
-                  <label htmlFor="fps">FRAME RATE</label>
-                  <select id="fps" value={fps} onChange={event => setFps(event.target.value)}>
-                    <option value="Any">Any available</option>
-                    {fpsOptions.map(item => <option key={item} value={item + 'fps'}>{item} FPS or lower</option>)}
-                  </select>
-                </div>
-                <button className="neon-button neon-button--download" type="submit" disabled={loadingDownload || loadingInfo || !resolution}>
+                {preferences.outputType !== 'audio' && (
+                  <>
+                    <div className="input-block">
+                      <label htmlFor="resolution">VIDEO QUALITY</label>
+                      <select id="resolution" value={resolution} onChange={event => { setResolution(event.target.value); setFps('Any'); }}>
+                        {resolutions.map(item => <option key={item} value={item}>{item}p</option>)}
+                      </select>
+                    </div>
+                    <div className="input-block">
+                      <label htmlFor="fps">FRAME RATE</label>
+                      <select id="fps" value={fps} onChange={event => setFps(event.target.value)}>
+                        <option value="Any">Any available</option>
+                        {fpsOptions.map(item => <option key={item} value={item + 'fps'}>{item} FPS or lower</option>)}
+                      </select>
+                    </div>
+                  </>
+                )}
+                <button className="neon-button neon-button--download" type="submit" disabled={loadingDownload || loadingInfo || (preferences.outputType !== 'audio' && !resolution)}>
                   {loadingDownload ? <><span className="button-spinner" /> PREPARING</> : <><span aria-hidden="true">↓</span> DOWNLOAD {preferences.outputType === 'audio' ? 'AUDIO' : 'VIDEO'}</>}
                 </button>
               </div>

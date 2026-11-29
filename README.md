@@ -134,6 +134,7 @@ The progress bar reflects backend media preparation. Browser-native download pro
 - **Python 3.9 or newer**
 - **pip**
 - Internet access for supported media sources
+- **FFmpeg** (optional for basic downloads; required for audio conversion, video remuxing, and subtitle embedding)
 
 ### 1. Start the frontend
 

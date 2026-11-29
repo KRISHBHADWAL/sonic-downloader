@@ -59,26 +59,6 @@ test('validates optional video container and subtitle settings', () => {
 });
 
 
-test('supports optional video containers and embedded subtitles', () => {
-  assert.deepEqual(validateVideoDownloadOptions({
-    resolution: '1080',
-    fps: '29.97fps',
-    containerFormat: 'mp4',
-    includeSubtitles: true,
-    subtitleLanguage: 'en-US'
-  }), {
-    mediaType: 'video',
-    resolution: '1080',
-    fps: '29.97',
-    containerFormat: 'mp4',
-    audioFormat: 'mp3',
-    includeSubtitles: true,
-    subtitleLanguage: 'en-US'
-  });
-  assert.ok(validateVideoDownloadOptions({ resolution: '1080', containerFormat: 'exe' }).error);
-  assert.ok(validateVideoDownloadOptions({ resolution: '1080', includeSubtitles: true, subtitleLanguage: 'en; --exec' }).error);
-});
-
 test('supports audio-only extraction in allowed output formats', () => {
   assert.deepEqual(validateVideoDownloadOptions({ mediaType: 'audio', audioFormat: 'opus' }), {
     mediaType: 'audio',
