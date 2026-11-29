@@ -38,7 +38,7 @@ npm run desktop:pack:dir
 npm run desktop:check
 ```
 
-The packaging command builds for the current host OS: Windows NSIS installer, macOS DMG, or Linux AppImage. The unpacked build is written to `release/`. The GitHub Actions workflow packages both Linux and Windows unpacked builds; the Windows artifact can be used for a local smoke test on Windows before creating an installer. Electron 45.5.0 and electron-builder 26.18.1 are pinned in the scripts/configuration so the desktop runtime is reproducible. Unsigned builds may show the normal operating-system trust warnings; production distribution should add platform signing and notarisation.
+The packaging command builds for the current host OS: Windows NSIS installer, macOS DMG, or Linux AppImage. The unpacked build is written to `release/`. The GitHub Actions workflow packages Linux and Windows unpacked builds and creates the Windows NSIS setup executable. Download the Windows installer artifact from the workflow run to install and smoke-test the app on Windows. Electron 45.5.0 and electron-builder 26.18.1 are pinned in the scripts/configuration so the desktop runtime is reproducible. Unsigned builds may show the normal operating-system trust warnings; production distribution should add platform signing and notarisation.
 
 ## Desktop features
 

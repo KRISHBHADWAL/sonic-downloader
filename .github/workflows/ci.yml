@@ -78,6 +78,13 @@ jobs:
       - run: npm ci
         working-directory: backend
       - run: npm run desktop:pack:dir
+      - run: npm run desktop:pack
+      - uses: actions/upload-artifact@v5
+        with:
+          name: sonic-downloader-windows-installer
+          path: release/Sonic-Downloader-*-setup.exe
+          if-no-files-found: error
+          retention-days: 14
       - uses: actions/upload-artifact@v5
         with:
           name: sonic-downloader-windows-unpacked
