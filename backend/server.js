@@ -36,6 +36,7 @@ const ALLOWED_HOSTS = (process.env.ALLOWED_VIDEO_HOSTS ||
   'youtube.com,www.youtube.com,youtu.be,m.youtube.com,music.youtube.com,instagram.com,www.instagram.com,m.instagram.com,snapchat.com,www.snapchat.com,story.snapchat.com')
   .split(',').map(host => host.trim().toLowerCase()).filter(Boolean);
 const SOUNDCLOUD_HOSTS = new Set(['soundcloud.com', 'www.soundcloud.com', 'm.soundcloud.com']);
+const YOUTUBE_HOSTS = new Set(['youtube.com', 'www.youtube.com', 'm.youtube.com', 'music.youtube.com', 'youtu.be']);
 const API_TOKEN = process.env.SONIC_API_TOKEN || '';
 
 function getYtDlpJsRuntimeArgs(runtime = process.env.SONIC_YTDLP_JS_RUNTIME) {
@@ -129,8 +130,7 @@ function validatePlaylistUrl(mode, value) {
   const checked = validateVideoUrl(value);
   if (checked.error) return checked;
   const parsed = new URL(checked.url);
-  const youtubeHosts = new Set(['youtube.com', 'www.youtube.com', 'm.youtube.com', 'music.youtube.com']);
-  if (!youtubeHosts.has(parsed.hostname.toLowerCase().replace(/\.$/, '')) ||
+  if (!YOUTUBE_HOSTS.has(parsed.hostname.toLowerCase().replace(/\.$/, '')) ||
       !parsed.searchParams.get('list')) {
     return { error: 'Use a YouTube playlist URL containing a playlist ID.' };
   }
@@ -164,6 +164,13 @@ function normalizePlaylistEntries(info, mode) {
           ? validateVideoUrl(candidate)
           : { error: 'Unsupported playlist mode.' };
       if (!checked.error) {
+        const hostname = new URL(checked.url).hostname.toLowerCase().replace(/\.$/, '');
+        const sourceMatchesMode = mode === 'music'
+          ? SOUNDCLOUD_HOSTS.has(hostname)
+          : mode === 'video'
+            ? YOUTUBE_HOSTS.has(hostname)
+            : false;
+        if (!sourceMatchesMode) continue;
         mediaUrl = checked.url;
         break;
       }

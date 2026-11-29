@@ -216,6 +216,17 @@ test('normalizes playlist entries to unique, allowlisted individual URLs', () =>
   assert.equal(entries[1].url, 'https://www.youtube.com/watch?v=second99');
 });
 
+test('keeps YouTube playlist entries on YouTube rather than any allowed video host', () => {
+  const entries = normalizePlaylistEntries({
+    entries: [
+      { title: 'YouTube', webpage_url: 'https://www.youtube.com/watch?v=abc12345' },
+      { title: 'Instagram', webpage_url: 'https://www.instagram.com/reel/abc12345/' },
+      { title: 'Snapchat', webpage_url: 'https://www.snapchat.com/spotlight/abc12345' }
+    ]
+  }, 'video');
+  assert.deepEqual(entries.map(entry => entry.title), ['YouTube']);
+});
+
 test('normalizes SoundCloud playlist entries only when they are individual track URLs', () => {
   const entries = normalizePlaylistEntries({
     entries: [
