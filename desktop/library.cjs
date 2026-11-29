@@ -4,6 +4,18 @@ const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 const fs = require('node:fs');
 
+function isValidSavedDownloadEntry(item) {
+  return Boolean(
+    item &&
+    typeof item.id === 'string' &&
+    typeof item.filename === 'string' &&
+    typeof item.filePath === 'string' &&
+    !item.filePath.includes('\0') &&
+    path.isAbsolute(item.filePath) &&
+    typeof item.savedAt === 'string'
+  );
+}
+
 async function stageSavedFileDeletion(filePath, fileSystem = fs.promises) {
   if (typeof filePath !== 'string' || !path.isAbsolute(filePath)) {
     throw new TypeError('A saved file must have an absolute path.');
@@ -36,4 +48,4 @@ async function stageSavedFileDeletion(filePath, fileSystem = fs.promises) {
   };
 }
 
-module.exports = { stageSavedFileDeletion };
+module.exports = { isValidSavedDownloadEntry, stageSavedFileDeletion };

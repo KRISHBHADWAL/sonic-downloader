@@ -13,7 +13,7 @@ const {
   shell
 } = require('electron');
 const { detectMediaRuntime } = require('./runtime.cjs');
-const { stageSavedFileDeletion } = require('./library.cjs');
+const { stageSavedFileDeletion, isValidSavedDownloadEntry } = require('./library.cjs');
 const { randomUUID } = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -203,15 +203,7 @@ function readSavedDownloads() {
   try {
     const parsed = JSON.parse(fs.readFileSync(savedDownloadsFile, 'utf8'));
     if (!Array.isArray(parsed)) return [];
-    return parsed.filter(item =>
-      item &&
-      typeof item.id === 'string' &&
-      typeof item.filename === 'string' &&
-      typeof item.filePath === 'string' &&
-      !item.filePath.includes('\\0') &&
-      path.isAbsolute(item.filePath) &&
-      typeof item.savedAt === 'string'
-    );
+    return parsed.filter(isValidSavedDownloadEntry);
   } catch {
     return [];
   }
