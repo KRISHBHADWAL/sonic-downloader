@@ -17,7 +17,7 @@ describe('Sonic Downloader', () => {
   it('switches between video and SoundCloud music modes', () => {
     render(<App />);
     fireEvent.click(screen.getByRole('tab', { name: /music/i }));
-    expect(screen.getByLabelText('SOUNDCLOUD TRACK URL')).toBeInTheDocument();
+    expect(screen.getByLabelText('SOUNDCLOUD TRACK OR SET URL')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('tab', { name: /video/i }));
     expect(screen.getByLabelText('VIDEO SOURCE URL')).toBeInTheDocument();
   });

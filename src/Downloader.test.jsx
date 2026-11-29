@@ -320,6 +320,6 @@ describe('download workspace', () => {
     );
     await waitFor(() => expect(openedUrls).toEqual(['http://127.0.0.1:4000/download/queue-ticket']));
     expect((await screen.findAllByText('Queued demo')).length).toBeGreaterThan(0);
-    expect(screen.getAllByText('queued-demo.mp4').length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/queued-demo\\.mp4/).length).toBeGreaterThan(0);
   });
 });
