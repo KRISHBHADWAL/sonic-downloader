@@ -219,6 +219,49 @@ describe('SoundCloud music journey', () => {
 });
 
 describe('download workspace', () => {
+
+  it('disables queue cancellation while the native Save As dialog is open', async () => {
+    let finishNativeSave;
+    const desktopDownload = vi.fn().mockImplementation(() => new Promise(resolve => {
+      finishNativeSave = resolve;
+    }));
+    window.sonicDesktop = {
+      isDesktop: true,
+      apiBaseUrl: 'http://127.0.0.1:4000',
+      runtime: { ready: true, version: '2026.10.26', youtubeReady: true },
+      getApiConfig: vi.fn().mockResolvedValue({ apiToken: 'queue-token' }),
+      download: desktopDownload,
+      listSavedDownloads: vi.fn().mockResolvedValue([]),
+      notify: vi.fn().mockResolvedValue(true)
+    };
+    axios.post.mockResolvedValueOnce({
+      data: { title: 'Native queued item', formats: [{ height: 720 }] }
+    });
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(eventStreamResponse([
+      'event: complete\ndata: {"downloadUrl":"/download/123e4567-e89b-12d3-a456-426614174009","filename":"native-queue.mp4","expiresInSeconds":600}'
+    ])));
+
+    render(<Downloader />);
+    await waitFor(() => expect(window.sonicDesktop.getApiConfig).toHaveBeenCalledOnce());
+    fireEvent.change(screen.getByLabelText(/paste multiple url/i), {
+      target: { value: 'https://www.youtube.com/watch?v=nativequeue123' }
+    });
+    fireEvent.click(screen.getByRole('button', { name: /add to queue/i }));
+    await waitFor(() => expect(screen.getByRole('button', { name: /start queue/i })).toBeEnabled());
+    fireEvent.click(screen.getByRole('button', { name: /start queue/i }));
+
+    await waitFor(() => expect(desktopDownload).toHaveBeenCalledOnce());
+    expect(screen.getByRole('button', { name: /native save in progress/i })).toBeDisabled();
+    expect(screen.getByText(/sonic is saving the prepared file/i)).toBeInTheDocument();
+
+    finishNativeSave({
+      cancelled: true
+    });
+    expect(await screen.findByText('CANCELLED')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /start queue/i })).toBeDisabled();
+  });
+
+
   it('adds a deduplicated batch of URLs to the queue', async () => {
     render(<Downloader />);
     fireEvent.change(screen.getByLabelText(/paste multiple url/i), {
