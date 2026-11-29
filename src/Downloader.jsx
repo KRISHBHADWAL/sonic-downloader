@@ -200,9 +200,9 @@ const Downloader = () => {
     if (!bridge || typeof bridge.listSavedDownloads !== 'function') return;
     try {
       const items = await bridge.listSavedDownloads();
-      setDesktopLibrary(Array.isArray(items) ? items : []);
+      if (componentMountedRef.current) setDesktopLibrary(Array.isArray(items) ? items : []);
     } catch {
-      setDesktopLibrary([]);
+      if (componentMountedRef.current) setDesktopLibrary([]);
     }
   };
 
@@ -211,8 +211,9 @@ const Downloader = () => {
     if (!bridge || typeof bridge.checkRuntime !== 'function') return;
     try {
       const status = await bridge.checkRuntime();
-      setDesktopRuntime(status);
+      if (componentMountedRef.current) setDesktopRuntime(status);
     } catch {
+      if (!componentMountedRef.current) return;
       setDesktopRuntime({
         ready: false,
         message: 'Could not check Python and yt-dlp. Restart the desktop application and try again.'
@@ -1177,6 +1178,7 @@ const Downloader = () => {
                         onClick={async () => {
                           try {
                             const result = await window.sonicDesktop.deleteSavedDownload(item.id);
+                            if (!componentMountedRef.current) return;
                             if (result && !result.cancelled) {
                               setDesktopLibrary(current => current.filter(saved => saved.id !== item.id));
                               setVariant('success');
@@ -1185,6 +1187,7 @@ const Downloader = () => {
                                 : 'Deleted the saved file.');
                             }
                           } catch (error) {
+                            if (!componentMountedRef.current) return;
                             setVariant('danger');
                             setMessage(error && error.message ? error.message : 'Could not delete that saved file.');
                           }
