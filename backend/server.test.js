@@ -162,12 +162,15 @@ test('retention cleanup preserves files while a browser transfer is active', () 
     const oldTime = new Date(Date.now() - 60 * 60 * 1000);
     fs.utimesSync(file, oldTime, oldTime);
 
-    const finishTransfer = beginDownloadTransfer(file);
+    const finishFirstTransfer = beginDownloadTransfer(file);
+    const finishSecondTransfer = beginDownloadTransfer(file);
     try {
+      finishFirstTransfer();
       assert.equal(cleanupExpiredDownloads(root, 30 * 60 * 1000), 0);
       assert.equal(fs.existsSync(file), true);
     } finally {
-      finishTransfer();
+      finishSecondTransfer();
+      finishSecondTransfer();
     }
 
     assert.equal(cleanupExpiredDownloads(root, 30 * 60 * 1000), 1);
