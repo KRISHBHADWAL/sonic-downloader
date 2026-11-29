@@ -680,7 +680,7 @@ const Downloader = () => {
         throw new Error('The backend did not return a download link.');
       }
 
-      const delivery = await openDownload(result.downloadUrl, result.filename);
+      const delivery = await openDownload(result.downloadUrl, result.filename, API_BASE_URL);
       if (delivery && delivery.savedDownload) {
         setDesktopLibrary(current => [
           delivery.savedDownload,

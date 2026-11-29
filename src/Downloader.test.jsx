@@ -311,8 +311,8 @@ describe('download workspace', () => {
     render(<Downloader />);
     await waitFor(() => expect(getApiConfig).toHaveBeenCalledOnce());
     fireEvent.click(screen.getByRole('button', { name: /paste clipboard/i }));
-    expect(await screen.findByLabelText(/paste multiple url/i))
-      .toHaveValue('https://www.youtube.com/watch?v=clipboard123');
+    await waitFor(() => expect(screen.getByLabelText(/paste multiple url/i))
+      .toHaveValue('https://www.youtube.com/watch?v=clipboard123'));
     expect(readClipboard).toHaveBeenCalledOnce();
   });
 
