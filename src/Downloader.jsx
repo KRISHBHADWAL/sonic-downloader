@@ -287,7 +287,7 @@ const Downloader = () => {
     } finally {
       if (playlistControllerRef.current === controller) {
         playlistControllerRef.current = null;
-        setLoadingPlaylist(false);
+        if (componentMountedRef.current) setLoadingPlaylist(false);
       }
     }
   };
@@ -366,6 +366,7 @@ const Downloader = () => {
             signal: controller.signal
           });
           const result = await readDownloadEvents(streamResponse, progress => {
+            if (!componentMountedRef.current) return;
             const percent = Number(progress.percent);
             updateQueue(current => current.map(item => item.id === next.id
               ? {
@@ -379,6 +380,7 @@ const Downloader = () => {
             throw new Error('The backend did not return a download link.');
           }
           const delivery = await openDownload(result.downloadUrl, result.filename);
+          if (!componentMountedRef.current || queueStopRequestedRef.current) break;
 
           const title = infoResponse.data.title || infoResponse.data.artist || 'Downloaded media';
           const completedAt = new Date().toISOString();
@@ -557,8 +559,6 @@ const Downloader = () => {
 
     const controller = new AbortController();
     directDownloadControllerRef.current = controller;
-    const controller = new AbortController();
-    directDownloadControllerRef.current = controller;
     setLoadingDownload(true);
     setShowProgress(true);
     setDownloadComplete(false);
@@ -596,6 +596,7 @@ const Downloader = () => {
       });
 
       const result = await readDownloadEvents(response, progress => {
+        if (!componentMountedRef.current) return;
         if (Number.isFinite(Number(progress.percent))) {
           setDownloadProgress(Math.round(Math.max(0, Math.min(100, Number(progress.percent)))));
         }
@@ -607,6 +608,7 @@ const Downloader = () => {
       }
 
       const delivery = await openDownload(result.downloadUrl, result.filename);
+      if (!componentMountedRef.current) return;
       const completedAt = new Date().toISOString();
       const completedTitle = mode === 'music'
         ? (musicInfo && musicInfo.title) || 'Downloaded SoundCloud track'
