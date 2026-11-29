@@ -238,7 +238,7 @@ describe('download workspace', () => {
       data: { title: 'Native queued item', formats: [{ height: 720 }] }
     });
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(eventStreamResponse([
-      'event: complete\\ndata: {"downloadUrl":"/download/native-queue-ticket","filename":"native-queue.mp4","expiresInSeconds":600}'
+      'event: complete\ndata: {"downloadUrl":"/download/123e4567-e89b-12d3-a456-426614174009","filename":"native-queue.mp4","expiresInSeconds":600}'
     ])));
 
     render(<Downloader />);
