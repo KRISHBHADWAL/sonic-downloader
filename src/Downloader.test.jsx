@@ -456,6 +456,47 @@ describe('download workspace', () => {
     expect(checkRuntime).toHaveBeenCalledOnce();
   });
 
+
+  it('pauses after the current item and resumes the remaining queue', async () => {
+    const { openedUrls } = captureBrowserDownloads();
+    axios.post
+      .mockResolvedValueOnce({ data: { title: 'First queued item', formats: [{ height: 720 }] } })
+      .mockResolvedValueOnce({ data: { title: 'Second queued item', formats: [{ height: 1080 }] } });
+
+    let finishFirstFetch;
+    const fetchMock = vi.fn()
+      .mockImplementationOnce(() => new Promise(resolve => { finishFirstFetch = resolve; }))
+      .mockResolvedValueOnce(eventStreamResponse([
+        'event: complete\\ndata: {"downloadUrl":"/download/second-queue-ticket","filename":"second.mp4","expiresInSeconds":600}'
+      ]));
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(<Downloader />);
+    fireEvent.change(screen.getByLabelText(/paste multiple url/i), {
+      target: {
+        value: 'https://www.youtube.com/watch?v=firstqueued\\nhttps://www.youtube.com/watch?v=secondqueued'
+      }
+    });
+    fireEvent.click(screen.getByRole('button', { name: /add to queue/i }));
+    fireEvent.click(screen.getByRole('button', { name: /start queue/i }));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
+    fireEvent.click(screen.getByRole('button', { name: /pause after current/i }));
+    finishFirstFetch(eventStreamResponse([
+      'event: complete\\ndata: {"downloadUrl":"/download/first-queue-ticket","filename":"first.mp4","expiresInSeconds":600}'
+    ]));
+
+    await waitFor(() => expect(screen.getAllByText('COMPLETED')).toHaveLength(1));
+    expect(screen.getByRole('button', { name: /resume queue/i })).toBeEnabled();
+    expect(screen.getAllByText('QUEUED')).toHaveLength(1);
+    expect(fetchMock).toHaveBeenCalledOnce();
+
+    fireEvent.click(screen.getByRole('button', { name: /resume queue/i }));
+    await waitFor(() => expect(screen.getAllByText('COMPLETED')).toHaveLength(2));
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(openedUrls).toHaveLength(2);
+  });
+
   it('processes queued video items with the saved default quality and records history', async () => {
     const { openedUrls } = captureBrowserDownloads();
     axios.post.mockResolvedValueOnce({
