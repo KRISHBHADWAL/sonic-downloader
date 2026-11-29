@@ -1,6 +1,7 @@
 'use strict';
 
 const path = require('node:path');
+const fs = require('node:fs/promises');
 
 const DOWNLOAD_TICKET_PATH = /^\/download\/[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const ALLOWED_EXTERNAL_HOSTS = new Set([
@@ -54,6 +55,32 @@ function resolveRendererAssetPath(rootDirectory, pathname) {
     return null;
   }
   return filePath;
+}
+
+
+async function resolveTrustedRendererAssetPath(rootDirectory, pathname) {
+  const candidate = resolveRendererAssetPath(rootDirectory, pathname);
+  if (!candidate) return null;
+
+  try {
+    const [realRoot, realCandidate] = await Promise.all([
+      fs.realpath(rootDirectory),
+      fs.realpath(candidate)
+    ]);
+    const relative = path.relative(realRoot, realCandidate);
+    if (!relative ||
+        relative === '.' ||
+        relative === '..' ||
+        relative.startsWith('..' + path.sep) ||
+        path.isAbsolute(relative)) {
+      return null;
+    }
+
+    const stats = await fs.stat(realCandidate);
+    return stats.isFile() ? realCandidate : null;
+  } catch {
+    return null;
+  }
 }
 
 function validateNativeDownloadRequest(request, apiBaseUrl) {
@@ -121,6 +148,7 @@ module.exports = {
   DOWNLOAD_TICKET_PATH,
   isTrustedAppUrl,
   resolveRendererAssetPath,
+  resolveTrustedRendererAssetPath,
   sanitizeDownloadFilename,
   validateNativeDownloadRequest,
   validateExternalUrl
