@@ -1,8 +1,16 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import axios from 'axios';
+import { deliverDownload } from './platform/download.js';
+import { DEFAULT_PREFERENCES, STORAGE_KEYS, chooseVideoFormat, createQueueItems, parseUrlList, readStorage, writeStorage } from './downloads/workspace.js';
 import './Downloader.css';
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:4000';
+
+function awaitErrorMessage(error) {
+  if (error && error.response && error.response.data && error.response.data.error) return error.response.data.error;
+  if (error && typeof error.message === 'string') return error.message;
+  return 'The queue item failed. Check the URL and backend service.';
+}
 
 async function errorMessage(error) {
   const payload = error && error.response && error.response.data;
@@ -11,19 +19,8 @@ async function errorMessage(error) {
   return 'The request failed. Check the URL and backend service.';
 }
 
-function openDownload(downloadUrl) {
-  const target = new URL(downloadUrl, API_BASE_URL);
-  if (target.origin !== new URL(API_BASE_URL).origin) {
-    throw new Error('The API returned an invalid download location.');
-  }
-
-  const anchor = document.createElement('a');
-  anchor.href = target.toString();
-  anchor.rel = 'noopener';
-  anchor.style.display = 'none';
-  document.body.appendChild(anchor);
-  anchor.click();
-  anchor.remove();
+function openDownload(downloadUrl, filename) {
+  return deliverDownload(downloadUrl, filename, API_BASE_URL);
 }
 
 function formatDuration(seconds) {
@@ -34,7 +31,7 @@ function formatDuration(seconds) {
   return minutes + ':' + remainder;
 }
 
-async function readDownloadEvents(response, onProgress) {
+async function readDownloadEvents(response, onProgress, signal) {
   if (!response.ok) {
     const payload = await response.json().catch(() => ({}));
     throw new Error(payload.error || 'The backend could not prepare this download.');
@@ -44,6 +41,8 @@ async function readDownloadEvents(response, onProgress) {
   }
 
   const reader = response.body.getReader();
+  const abortReader = () => { reader.cancel().catch(() => {}); };
+  if (signal) signal.addEventListener('abort', abortReader, { once: true });
   const decoder = new TextDecoder();
   let buffer = '';
   let result = null;
@@ -93,6 +92,7 @@ async function readDownloadEvents(response, onProgress) {
       }
     }
   } finally {
+    if (signal) signal.removeEventListener('abort', abortReader);
     reader.releaseLock();
   }
 
@@ -117,12 +117,49 @@ const Downloader = () => {
   const [downloadStage, setDownloadStage] = useState('');
   const [showProgress, setShowProgress] = useState(false);
   const [downloadComplete, setDownloadComplete] = useState(false);
+  const [queueInput, setQueueInput] = useState('');
+  const [queue, setQueue] = useState(() => {
+    const stored = readStorage(STORAGE_KEYS.queue, []);
+    return Array.isArray(stored) ? stored.map(item =>
+      item && item.status === 'downloading' ? { ...item, status: 'queued', error: 'Previous session ended before this item completed.' } : item
+    ) : [];
+  });
+  const [history, setHistory] = useState(() => {
+    const stored = readStorage(STORAGE_KEYS.history, []);
+    return Array.isArray(stored) ? stored : [];
+  });
+  const [preferences, setPreferences] = useState(() => ({
+    ...DEFAULT_PREFERENCES,
+    ...(readStorage(STORAGE_KEYS.preferences, {}) || {})
+  }));
+  const [queueRunning, setQueueRunning] = useState(false);
+  const [loadingPlaylist, setLoadingPlaylist] = useState(false);
+  const [playlistInfo, setPlaylistInfo] = useState(null);
+  const [playlistSelected, setPlaylistSelected] = useState([]);
+  const queueRef = useRef(queue);
+  const queueRunningRef = useRef(false);
+  const activeControllerRef = useRef(null);
+
+  useEffect(() => {
+    queueRef.current = queue;
+    writeStorage(STORAGE_KEYS.queue, queue);
+  }, [queue]);
+
+  useEffect(() => {
+    writeStorage(STORAGE_KEYS.history, history);
+  }, [history]);
+
+  useEffect(() => {
+    writeStorage(STORAGE_KEYS.preferences, preferences);
+  }, [preferences]);
 
   const resetResults = () => {
     setFormats([]);
     setResolution('');
     setVideoTitle('');
     setMusicInfo(null);
+    setPlaylistInfo(null);
+    setPlaylistSelected([]);
     setMessage('');
     setShowProgress(false);
     setDownloadComplete(false);
@@ -140,6 +177,205 @@ const Downloader = () => {
   const updateUrl = value => {
     setUrl(value);
     resetResults();
+  };
+
+  const updateQueue = updater => {
+    setQueue(current => typeof updater === 'function' ? updater(current) : updater);
+  };
+
+  const addQueueUrls = (urls, modeOverride = mode) => {
+    const parsed = Array.isArray(urls) ? { urls, invalid: [] } : parseUrlList(urls);
+    const created = createQueueItems(parsed.urls, modeOverride, queueRef.current);
+    if (created.items.length) updateQueue(current => [...current, ...created.items]);
+    const details = [];
+    if (created.items.length) details.push(created.items.length + ' item(s) added');
+    if (created.duplicates) details.push(created.duplicates + ' duplicate(s) skipped');
+    if (parsed.invalid.length) details.push(parsed.invalid.length + ' invalid URL(s) ignored');
+    setMessage(details.length ? details.join(' · ') + '.' : 'No new valid URLs were found.');
+    setVariant(created.items.length ? 'success' : 'warning');
+    return created.items.length;
+  };
+
+  const pasteQueue = async () => {
+    try {
+      const clipboardText = await navigator.clipboard.readText();
+      setQueueInput(current => current ? current + '\n' + clipboardText : clipboardText);
+      setVariant('info');
+      setMessage('Clipboard content added to the batch input.');
+    } catch {
+      setVariant('warning');
+      setMessage('Clipboard access was unavailable. Paste the URLs into the batch box manually.');
+    }
+  };
+
+  const pasteCurrentUrl = async () => {
+    try {
+      const clipboardText = (await navigator.clipboard.readText()).trim();
+      if (clipboardText) updateUrl(clipboardText);
+    } catch {
+      setVariant('warning');
+      setMessage('Clipboard access was unavailable. Paste the URL into the source field manually.');
+    }
+  };
+
+  const fetchPlaylistInfo = async () => {
+    if (!url.trim()) {
+      setVariant('warning');
+      setMessage('Paste a playlist URL first.');
+      return;
+    }
+    setLoadingPlaylist(true);
+    setPlaylistInfo(null);
+    setPlaylistSelected([]);
+    try {
+      const response = await axios.post(API_BASE_URL + '/playlist-info', {
+        url: url.trim(),
+        mode
+      }, { timeout: 120000 });
+      setPlaylistInfo({ ...response.data, mode });
+      setPlaylistSelected((response.data.entries || []).map(entry => entry.url));
+      setVariant('success');
+      setMessage('Playlist scanned. Select the individual items to add to your queue.');
+    } catch (error) {
+      setVariant('danger');
+      setMessage(await errorMessage(error));
+    } finally {
+      setLoadingPlaylist(false);
+    }
+  };
+
+  const addSelectedPlaylist = () => {
+    if (!playlistInfo || !playlistSelected.length) {
+      setVariant('warning');
+      setMessage('Select at least one playlist item first.');
+      return;
+    }
+    addQueueUrls(playlistSelected, playlistInfo.mode);
+  };
+
+  const processQueue = async () => {
+    if (queueRunningRef.current) return;
+    queueRunningRef.current = true;
+    setQueueRunning(true);
+    let completedCount = 0;
+    let failedCount = 0;
+
+    try {
+      while (true) {
+        const next = queueRef.current.find(item => item && item.status === 'queued');
+        if (!next) break;
+
+        const controller = new AbortController();
+        activeControllerRef.current = controller;
+        updateQueue(current => current.map(item => item.id === next.id
+          ? { ...item, status: 'downloading', attempts: (item.attempts || 0) + 1, error: '' }
+          : item));
+
+        try {
+          const isTrack = next.mode === 'music';
+          const infoResponse = await axios.post(
+            API_BASE_URL + (isTrack ? '/music-info' : '/video-info'),
+            { url: next.url },
+            { timeout: 120000, signal: controller.signal }
+          );
+          let endpoint;
+          let payload;
+
+          if (isTrack) {
+            if (!infoResponse.data.downloadAvailable) {
+              throw new Error('SoundCloud does not offer an original downloadable file for this track.');
+            }
+            endpoint = '/music-download';
+            payload = { url: next.url };
+          } else {
+            const selected = chooseVideoFormat(infoResponse.data.formats, preferences.defaultResolution);
+            if (!selected) throw new Error('No downloadable video formats were found for this URL.');
+            endpoint = '/download';
+            payload = { url: next.url, resolution: selected.resolution, fps: selected.fps };
+          }
+
+          const streamResponse = await fetch(API_BASE_URL + endpoint, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
+            body: JSON.stringify(payload),
+            signal: controller.signal
+          });
+          const result = await readDownloadEvents(streamResponse, () => {}, controller.signal);
+          if (!result || typeof result.downloadUrl !== 'string') {
+            throw new Error('The backend did not return a download link.');
+          }
+          await openDownload(result.downloadUrl, result.filename);
+
+          const title = infoResponse.data.title || infoResponse.data.artist || 'Downloaded media';
+          const completedAt = new Date().toISOString();
+          setHistory(current => [{
+            id: 'history-' + next.id,
+            url: next.url,
+            mode: next.mode,
+            title,
+            filename: result.filename || '',
+            downloadedAt: completedAt
+          }, ...current.filter(item => item.url !== next.url)].slice(0, 100));
+          updateQueue(current => current.map(item => item.id === next.id
+            ? { ...item, status: 'completed', title, filename: result.filename || '', completedAt, error: '' }
+            : item));
+          completedCount += 1;
+        } catch (error) {
+          const cancelled = controller.signal.aborted || (error && error.name === 'AbortError');
+          updateQueue(current => current.map(item => item.id === next.id
+            ? { ...item, status: cancelled ? 'cancelled' : 'failed', error: cancelled ? 'Cancelled by user.' : awaitErrorMessage(error) }
+            : item));
+          if (!cancelled) failedCount += 1;
+        } finally {
+          if (activeControllerRef.current === controller) activeControllerRef.current = null;
+        }
+      }
+    } finally {
+      queueRunningRef.current = false;
+      setQueueRunning(false);
+      if (preferences.notifications && typeof Notification !== 'undefined' && Notification.permission === 'granted' && (completedCount || failedCount)) {
+        new Notification('Sonic Downloader', {
+          body: completedCount + ' completed · ' + failedCount + ' failed'
+        });
+      }
+    }
+  };
+
+  const cancelActiveDownload = () => {
+    if (activeControllerRef.current) activeControllerRef.current.abort();
+  };
+
+  const retryQueueItem = itemId => {
+    updateQueue(current => current.map(item =>
+      item.id === itemId && ['failed', 'cancelled'].includes(item.status)
+        ? { ...item, status: 'queued', error: '' }
+        : item
+    ));
+    window.setTimeout(() => processQueue(), 0);
+  };
+
+  const removeQueueItem = itemId => {
+    updateQueue(current => current.filter(item => item.id !== itemId || item.status === 'downloading'));
+  };
+
+  const enableNotifications = async checked => {
+    if (!checked) {
+      setPreferences(current => ({ ...current, notifications: false }));
+      return;
+    }
+    if (typeof Notification === 'undefined') {
+      setVariant('warning');
+      setMessage('Desktop notifications are not supported by this browser.');
+      return;
+    }
+    const permission = Notification.permission === 'default'
+      ? await Notification.requestPermission()
+      : Notification.permission;
+    setPreferences(current => ({ ...current, notifications: permission === 'granted' }));
+    if (permission !== 'granted') {
+      setVariant('warning');
+      setMessage('Notification permission was not granted. Queue processing will still work.');
+    }
   };
 
   const fetchMediaInfo = async event => {
@@ -254,7 +490,7 @@ const Downloader = () => {
         throw new Error('The backend did not return a download link.');
       }
 
-      openDownload(result.downloadUrl);
+      await openDownload(result.downloadUrl, result.filename);
       setDownloadProgress(100);
       setDownloadStage('File ready — browser download started');
       setDownloadComplete(true);
@@ -346,12 +582,54 @@ const Downloader = () => {
                 {loadingInfo ? <><span className="button-spinner" /> SCANNING</> : isMusic ? 'SCAN TRACK ↗' : 'ANALYSE LINK ↗'}
               </button>
             </div>
-            <p className="field-hint">{isMusic
-              ? 'INDIVIDUAL SOUNDCLOUD TRACKS · ORIGINAL DOWNLOADS ONLY'
-              : 'SUPPORTED SOURCES: YOUTUBE · INSTAGRAM · SNAPCHAT'}</p>
+            <div className="field-action-row">
+              <button className="text-button" type="button" onClick={pasteCurrentUrl} disabled={loadingInfo || loadingDownload}>PASTE FROM CLIPBOARD</button>
+              <span className="field-hint">{isMusic
+                ? 'SOUNDCLOUD INDIVIDUAL TRACKS · ORIGINAL DOWNLOADS ONLY'
+                : 'SUPPORTED SOURCES: YOUTUBE · INSTAGRAM · SNAPCHAT'}</span>
+            </div>
           </form>
+          <div className="playlist-import-row">
+            <button className="text-button" type="button" onClick={fetchPlaylistInfo} disabled={loadingPlaylist || loadingInfo || loadingDownload}>
+              {loadingPlaylist ? 'SCANNING PLAYLIST…' : isMusic ? 'SCAN SOUNDCLOUD SET' : 'SCAN YOUTUBE PLAYLIST'}
+            </button>
+            <span>Imports individual items into your queue; each item is validated again before downloading.</span>
+          </div>
 
           {message && <div className={'notice notice--' + variant} role="status">{message}</div>}
+
+          {playlistInfo && (
+            <section className="playlist-result" aria-label="Playlist item selection">
+              <div className="workspace-heading">
+                <div><span className="panel-kicker">PLAYLIST IMPORT</span><h3>{playlistInfo.title}</h3></div>
+                <span className="panel-chip">{playlistInfo.entries.length} ITEMS</span>
+              </div>
+              <div className="playlist-tools">
+                <button type="button" className="text-button" onClick={() => setPlaylistSelected(playlistInfo.entries.map(entry => entry.url))}>SELECT ALL</button>
+                <button type="button" className="text-button" onClick={() => setPlaylistSelected([])}>SELECT NONE</button>
+                <span>{playlistSelected.length} selected</span>
+              </div>
+              <div className="playlist-track-list">
+                {playlistInfo.entries.map((entry, index) => (
+                  <label className="playlist-track" key={entry.url}>
+                    <input
+                      type="checkbox"
+                      checked={playlistSelected.includes(entry.url)}
+                      onChange={event => setPlaylistSelected(current => event.target.checked
+                        ? [...current, entry.url]
+                        : current.filter(urlValue => urlValue !== entry.url))}
+                    />
+                    <span className="playlist-track-index">{String(index + 1).padStart(2, '0')}</span>
+                    <span className="playlist-track-title">{entry.title}</span>
+                    {formatDuration(entry.duration) && <small>{formatDuration(entry.duration)}</small>}
+                  </label>
+                ))}
+              </div>
+              {playlistInfo.truncated && <p className="workspace-note">The import is limited to the first 200 items. Split a larger playlist into smaller sections.</p>}
+              {playlistInfo.mode === 'music' && <p className="workspace-note">Each SoundCloud track is checked separately. Tracks without an original download remain unavailable and will be marked as failed in the queue.</p>}
+              <button type="button" className="neon-button neon-button--primary" onClick={addSelectedPlaylist} disabled={!playlistSelected.length}>ADD SELECTED TO QUEUE</button>
+            </section>
+          )}
 
           {isMusic && musicInfo && (
             <section className="music-result" aria-label="SoundCloud track information">
@@ -441,6 +719,95 @@ const Downloader = () => {
             </section>
           )}
         </section>
+
+        <section className="workspace-panel" aria-label="Download queue">
+          <div className="workspace-heading">
+            <div><span className="panel-kicker">04 / DOWNLOAD WORKSPACE</span><h2>Queue manager</h2></div>
+            <span className="panel-chip">{queue.filter(item => item.status === 'queued').length} WAITING</span>
+          </div>
+          <label className="workspace-label" htmlFor="batch-urls">PASTE MULTIPLE URLS · ONE PER LINE</label>
+          <textarea
+            id="batch-urls"
+            className="batch-input"
+            value={queueInput}
+            onChange={event => setQueueInput(event.target.value)}
+            onDragOver={event => event.preventDefault()}
+            onDrop={event => {
+              event.preventDefault();
+              const dropped = event.dataTransfer.getData('text/uri-list') || event.dataTransfer.getData('text/plain');
+              if (dropped) setQueueInput(current => current ? current + '\n' + dropped : dropped);
+            }}
+            placeholder={mode === 'music'
+              ? 'https://soundcloud.com/artist/track-one\nhttps://soundcloud.com/artist/track-two'
+              : 'https://www.youtube.com/watch?v=video-one\nhttps://www.youtube.com/watch?v=video-two'}
+            rows={3}
+          />
+          <div className="workspace-actions">
+            <button type="button" className="text-button" onClick={pasteQueue}>PASTE CLIPBOARD</button>
+            <button type="button" className="text-button" onClick={() => setQueueInput('')}>CLEAR INPUT</button>
+            <button type="button" className="neon-button neon-button--primary" onClick={() => { addQueueUrls(queueInput); setQueueInput(''); }} disabled={!queueInput.trim()}>ADD TO QUEUE</button>
+          </div>
+          <div className="queue-actions">
+            <button type="button" className="neon-button neon-button--download" onClick={processQueue} disabled={queueRunning || !queue.some(item => item.status === 'queued')}> {queueRunning ? 'QUEUE RUNNING' : 'START QUEUE'} </button>
+            <button type="button" className="text-button" onClick={cancelActiveDownload} disabled={!queueRunning}>CANCEL CURRENT</button>
+            <button type="button" className="text-button" onClick={() => updateQueue(current => current.filter(item => item.status !== 'completed'))}>CLEAR COMPLETED</button>
+          </div>
+          <div className="queue-list">
+            {queue.length ? queue.map(item => (
+              <div className="queue-item" key={item.id}>
+                <div className="queue-item-main">
+                  <span className={'queue-status queue-status--' + item.status}>{item.status.toUpperCase()}</span>
+                  <strong>{item.title || item.url}</strong>
+                  <small>{item.mode === 'music' ? 'SOUNDCLOUD' : 'VIDEO'} · {item.filename || item.url}</small>
+                  {item.error && <small className="queue-error">{item.error}</small>}
+                </div>
+                <div className="queue-item-actions">
+                  {['failed', 'cancelled'].includes(item.status) && <button type="button" className="text-button" onClick={() => retryQueueItem(item.id)}>RETRY</button>}
+                  {item.status !== 'downloading' && <button type="button" className="text-button" onClick={() => removeQueueItem(item.id)}>REMOVE</button>}
+                </div>
+              </div>
+            )) : <p className="workspace-empty">Your queue is empty. Add URLs above or import a playlist.</p>}
+          </div>
+          <p className="workspace-note">Queue jobs run one at a time. Completed files are handed to your browser's download manager; browser download preferences control the save location.</p>
+        </section>
+
+        <section className="workspace-panel" aria-label="Download history">
+          <div className="workspace-heading">
+            <div><span className="panel-kicker">05 / LOCAL LIBRARY</span><h2>Recent downloads</h2></div>
+            <span className="panel-chip">{history.length} SAVED</span>
+          </div>
+          {history.length ? (
+            <div className="history-list">
+              {history.map(item => (
+                <div className="history-item" key={item.id}>
+                  <div><strong>{item.title}</strong><small>{item.filename || item.url} · {new Date(item.downloadedAt).toLocaleString()}</small></div>
+                  <button type="button" className="text-button" onClick={() => addQueueUrls([item.url], item.mode)}>QUEUE AGAIN</button>
+                </div>
+              ))}
+            </div>
+          ) : <p className="workspace-empty">Completed queue downloads will appear here. History is stored in this browser.</p>}
+          {history.length > 0 && <button type="button" className="text-button" onClick={() => setHistory([])}>CLEAR HISTORY</button>}
+        </section>
+
+        <details className="workspace-panel settings-panel">
+          <summary>SETTINGS & DESKTOP OPTIONS</summary>
+          <div className="settings-grid">
+            <label htmlFor="default-resolution">DEFAULT VIDEO QUALITY</label>
+            <select id="default-resolution" value={preferences.defaultResolution} onChange={event => setPreferences(current => ({ ...current, defaultResolution: event.target.value }))}>
+              <option value="480">480p</option>
+              <option value="720">720p</option>
+              <option value="1080">1080p</option>
+              <option value="1440">1440p</option>
+              <option value="2160">2160p</option>
+            </select>
+            <label className="notification-setting" htmlFor="queue-notifications">
+              <input id="queue-notifications" type="checkbox" checked={Boolean(preferences.notifications)} onChange={event => enableNotifications(event.target.checked)} />
+              ENABLE DESKTOP NOTIFICATIONS
+            </label>
+          </div>
+          <p className="workspace-note">Preferences, recent history, and the queue are saved in this browser. The download folder is controlled by your browser. A future desktop build can provide a native save dialog through the isolated desktop download bridge.</p>
+          <a className="text-button desktop-roadmap-link" href="https://github.com/KRISHBHADWAL/sonic-downloader/tree/master/desktop" target="_blank" rel="noreferrer">DESKTOP PACKAGING NOTES ↗</a>
+        </details>
 
         <div className="trust-row">
           <span><i>✦</i> FORMAT CONTROL</span>

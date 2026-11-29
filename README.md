@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <strong>One workspace for video downloads and SoundCloud music originals.</strong>
+  <strong>A local-first media workspace with video, SoundCloud originals, playlist import, batch queues, and a browser-based library.</strong>
   <br />
   Switch modes, inspect media, and follow the download pipeline in a neon-lit interface.
 </p>
@@ -50,7 +50,7 @@ Both modes share the same neon interface, live preparation progress, secure file
 | Mode | Sources | What you can do |
 |:--|:--|:--|
 | **VIDEO** | YouTube, Instagram, Snapchat | Analyse a link, inspect available video formats, choose resolution and FPS, and download the result. |
-| **MUSIC** | Individual SoundCloud tracks | View artwork, title, artist and duration; check original-download availability; save the original file when enabled by the uploader. |
+| **MUSIC** | Individual SoundCloud tracks and SoundCloud set imports | View track metadata, check original-download availability, and save only original files enabled by the uploader. Set imports expand into individually checked tracks. |
 
 ### Shared features
 
@@ -59,7 +59,11 @@ Both modes share the same neon interface, live preparation progress, secure file
 | **Two-mode switch** | Switch between VIDEO and MUSIC without leaving the page. Each mode presents the controls relevant to that media type. |
 | **Format discovery** | Retrieves media metadata before starting a download. |
 | **Live progress** | Streams yt-dlp preparation progress to the animated progress bar using Server-Sent Events. |
-| **Native file delivery** | Once the backend has prepared a file, the browser handles the final download. |
+| **Native file delivery** | Same-origin checked downloads use the browser by default; an optional isolated desktop bridge is ready for a future native wrapper. |
+| **Queue and batch input** | Add multiple URLs, process them one at a time, cancel the current item, retry failures, and remove completed items. |
+| **Playlist import** | Import YouTube playlists and SoundCloud sets (up to 200 items), select individual entries, and queue them for separate validation and download. |
+| **Local history** | Keep the last 100 completed queue downloads in browser storage and queue a previous URL again. |
+| **Preferences and notifications** | Persist a default queue video quality and opt in to browser desktop notifications. |
 | **Cyberpunk UI** | Dark interface, neon cyan and violet accents, pink SoundCloud mode, animated status details, and responsive layouts. |
 | **Local-first execution** | The React interface and Express API run on your machine. |
 
@@ -231,6 +235,7 @@ The path is resolved relative to the `backend/` directory. This setting is optio
 |:--:|---|:--:|---|
 | `GET` | `/health` | Both | Returns API health status. |
 | `POST` | `/video-info` | Video | Returns title, duration, thumbnail, and available video formats. |
+| `POST` | `/playlist-info` | Video or music | Expands a YouTube playlist or SoundCloud set into up to 200 validated individual item URLs. |
 | `POST` | `/download` | Video | Accepts a video URL, resolution, and optional FPS; streams progress and completion/failure events. |
 | `POST` | `/music-info` | Music | Returns SoundCloud track metadata and original-download availability. |
 | `POST` | `/music-download` | Music | Requests only SoundCloud's original `download` format; streams progress and completion/failure events. |
@@ -258,11 +263,11 @@ The path is resolved relative to the `backend/` directory. This setting is optio
 }
 ```
 
-The music information response includes the track title, artist, duration, artwork URL, SoundCloud permalink, a `downloadAvailable` boolean, and original-file details when available.
+The music information response includes the track title, artist, duration, artwork URL, SoundCloud permalink, a `downloadAvailable` boolean, and original-file details when available. For a SoundCloud set, call `POST /playlist-info` with `{"mode":"music","url":"https://soundcloud.com/artist/sets/name"}`; the response contains individual track URLs. The frontend checks each track with `/music-info` before attempting an original download.
 
 ### Server-Sent Events
 
-Both download endpoints return an event stream:
+Both download endpoints return an event stream. The queue runs one item at a time and uses these same endpoints; no separate playlist download path bypasses the normal track/video checks:
 
 | Event | Payload |
 |---|---|
@@ -329,7 +334,15 @@ GitHub Actions runs the frontend tests, production build, and backend test suite
 sonic-downloader/
 ├── assets/
 │   └── sonic-banner.gif
+├── desktop/
+│   └── README.md
 ├── src/
+│   ├── downloads/
+│   │   ├── workspace.js
+│   │   └── workspace.test.js
+│   ├── platform/
+│   │   ├── download.js
+│   │   └── download.test.js
 │   ├── App.jsx
 │   ├── App.test.jsx
 │   ├── Downloader.jsx
