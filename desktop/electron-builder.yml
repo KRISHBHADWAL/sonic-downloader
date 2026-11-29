@@ -12,11 +12,10 @@ files:
   - "!desktop/*.test.cjs"
   - "!desktop/electron-builder.yml"
 extraResources:
-  - from: backend
-    to: backend
-    filter:
-      - server.js
-      - node_modules/**/*
+  - from: backend/server.js
+    to: backend/server.js
+  - from: backend/node_modules
+    to: backend/node_modules
 win:
   target:
     - nsis

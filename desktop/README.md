@@ -30,7 +30,7 @@ This builds the Vite frontend with relative asset paths and launches Electron. T
 
 ## Build an installer or unpacked app
 
-Run these commands after installing both dependency sets:
+Run these commands after installing both dependency sets. The unpacked build command also verifies that the packaged Express and CORS dependencies are present:
 
 ```bash
 npm run desktop:pack

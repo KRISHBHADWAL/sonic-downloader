@@ -34,6 +34,7 @@ for (const requiredPath of [
   'desktop/preload.cjs',
   'desktop/security.cjs',
   'desktop/runtime.cjs',
+  'desktop/check-package.cjs',
   'desktop/runtime.test.cjs',
   'desktop/security.test.cjs',
   'desktop/electron-builder.yml',
