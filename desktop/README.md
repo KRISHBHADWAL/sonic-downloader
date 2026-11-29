@@ -69,4 +69,4 @@ On launch, the desktop host detects this file and configures the existing backen
 
 ## Validation
 
-The standard CI test command runs the web component tests, native-download security tests, and runtime-detection tests. The frontend CI job also runs `npm run desktop:check` after the production build to verify that all desktop packaging inputs exist and that asset URLs are relative. A separate Linux CI job builds an unpacked desktop application and publishes it as a workflow artifact.
+The standard CI test command runs the web component tests, native-download security tests, and runtime-detection tests. The frontend CI job also runs `npm run desktop:check` after the production build to verify that all desktop packaging inputs exist and that asset URLs are relative. Separate Linux and Windows CI jobs build and validate unpacked desktop applications; Windows also creates and uploads the NSIS setup executable. The workflow publishes all resulting artifacts for 14 days.

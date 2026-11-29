@@ -48,5 +48,10 @@ if (packageJson.main !== 'desktop/main.cjs') {
   fail('package.json main must point to desktop/main.cjs.');
 }
 
+const desktopPackScript = String(packageJson.scripts && packageJson.scripts['desktop:pack'] || '');
+if (!desktopPackScript.includes('--publish never')) {
+  fail('desktop:pack must use --publish never so local and CI builds never publish a GitHub release implicitly.');
+}
+
 if (process.exitCode) process.exit(1);
 process.stdout.write('Desktop packaging inputs are present and the Vite build uses relative assets.\n');
