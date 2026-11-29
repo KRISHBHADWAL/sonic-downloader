@@ -18,8 +18,9 @@ On Windows, set `PYTHON_COMMAND=py` (or the full path to Python). The API binds 
 
 ## Endpoints
 
-- `POST /video-info` accepts a supported video URL and returns the title, duration, thumbnail, and curated video format metadata.
-- `POST /download` accepts a video URL, resolution, and optional FPS, and streams `progress`, `complete`, or `failure` Server-Sent Events.
+- `POST /video-info` accepts a supported video URL and returns the title, duration, thumbnail, curated video format metadata, and available subtitle language codes.
+- `POST /playlist-info` accepts `{ mode: "video", url }` for YouTube playlists or `{ mode: "music", url }` for SoundCloud set URLs. It returns up to 200 individually validated media URLs; no playlist URL is sent directly to a download endpoint.
+- `POST /download` accepts a video URL, resolution, and optional FPS, and streams `progress`, `complete`, or `failure` Server-Sent Events. Optional settings select a video container, embed selected subtitles, or extract audio to MP3/M4A/Opus. Audio conversion and subtitle embedding require FFmpeg.
 - `POST /music-info` accepts an individual SoundCloud track URL and returns title, artist, artwork, duration, and whether SoundCloud exposed the original `download` format.
 - `POST /music-download` accepts an individual SoundCloud track URL and requests only the exact yt-dlp format ID `download`. It does not fall back to HLS or any stream format.
 - `GET /download/:ticket` streams a completed file as an attachment. Tickets expire after 10 minutes and are removed when used.
@@ -27,7 +28,7 @@ On Windows, set `PYTHON_COMMAND=py` (or the full path to Python). The API binds 
 
 ## SoundCloud music mode
 
-SoundCloud's download flow requires the listener to be signed in, and the uploader must enable downloads for the individual track. SoundCloud does not offer whole-playlist downloads. See [SoundCloud's download guidance](https://help.soundcloud.com/hc/en-us/articles/115003448787-Downloading-tracks).
+SoundCloud's original-download flow requires the listener to be signed in, and the uploader must enable downloads for each individual track. The set importer only expands an authorised set into individually checked tracks; each track still has to expose SoundCloud's original `download` format. See [SoundCloud's download guidance](https://help.soundcloud.com/hc/en-us/articles/115003448787-Downloading-tracks).
 
 The app checks yt-dlp's extracted metadata for the original SoundCloud `download` format. The music download endpoint then explicitly requests `--format download`; it never selects a regular audio stream, HLS stream, or playlist as a substitute. When the original format is unavailable, the UI marks the track as stream-only and disables the download button.
 
@@ -44,9 +45,9 @@ The option is unset by default. The cookie file is never accepted from a browser
 
 ## File delivery and storage
 
-Files are written to `DOWNLOAD_DIR` (backend/downloads by default). The API only issues a ticket for an output file reported by yt-dlp after verifying the resolved file is inside that directory and is a regular file. The GET route verifies the path again before streaming.
+Files are written to `DOWNLOAD_DIR` (backend/downloads by default). The API only issues a ticket for an output file reported by yt-dlp after verifying the resolved file is inside that directory and is a regular file. For video downloads, the API validates resolution/FPS, optional `auto`/MP4/MKV/WebM container selection, subtitle language, or audio-only extraction to MP3/M4A/Opus. FFmpeg is required for conversion, merging, and embedding subtitles. The GET route verifies the path again before streaming.
 
-The frontend displays live yt-dlp media-preparation progress while either download endpoint runs; after completion it opens the ticket URL as a native browser download. The browser manages the final file-transfer display. Tickets are random, single-use, in-memory capabilities with a 10-minute expiry. They are not user authentication and are not shared across multiple backend instances.
+The frontend displays live yt-dlp media-preparation progress while either download endpoint runs; after completion it opens the ticket URL through a same-origin checked browser download adapter. Audio extraction, video remuxing, and subtitle embedding are opt-in and require FFmpeg to be installed in the same environment as yt-dlp. The browser manages the final file-transfer display. Tickets are random, single-use, in-memory capabilities with a 10-minute expiry. They are not user authentication and are not shared across multiple backend instances.
 
 Downloaded files are retained for 7 days by default. The backend scans the download directory on startup and hourly, removing only old regular files directly inside that directory. It skips directories, symlinks, and files referenced by active download tickets. Set `DOWNLOAD_RETENTION_HOURS` to a positive number to change the retention period; values below one hour are rounded up to one hour. Set it to `0` to disable automatic cleanup. This is storage housekeeping, not guaranteed secure erasure.
 

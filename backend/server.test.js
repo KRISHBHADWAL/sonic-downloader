@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { validateVideoUrl, validateSoundCloudUrl, isSoundCloudOriginalDownloadAvailable, buildFormat, parseYtDlpProgress, resolveDownloadFile, createDownloadTicket, cleanupExpiredDownloads, beginDownloadTransfer } = require('./server');
+const { validateVideoUrl, validateSoundCloudUrl, validateSoundCloudPlaylistUrl, validatePlaylistUrl, normalizePlaylistEntries, validateVideoDownloadOptions, isSoundCloudOriginalDownloadAvailable, buildFormat, parseYtDlpProgress, resolveDownloadFile, createDownloadTicket, cleanupExpiredDownloads, beginDownloadTransfer } = require('./server');
 
 test('accepts supported HTTPS video URLs', () => {
   const result = validateVideoUrl('https://www.youtube.com/watch?v=abc123');
@@ -25,6 +25,52 @@ test('rejects embedded credentials and custom ports', () => {
 test('rejects malformed and oversized URLs', () => {
   assert.ok(validateVideoUrl('not a URL').error);
   assert.ok(validateVideoUrl('https://youtube.com/' + 'a'.repeat(2050)).error);
+});
+
+
+test('validates optional video container and subtitle settings', () => {
+  assert.deepEqual(validateVideoDownloadOptions({
+    resolution: '1080',
+    fps: '29.97fps',
+    containerFormat: 'mp4',
+    includeSubtitles: true,
+    subtitleLanguage: 'en-US'
+  }), {
+    mediaType: 'video',
+    resolution: '1080',
+    fps: '29.97',
+    containerFormat: 'mp4',
+    audioFormat: 'mp3',
+    includeSubtitles: true,
+    subtitleLanguage: 'en-US'
+  });
+  assert.deepEqual(validateVideoDownloadOptions({ resolution: '720', fps: null }), {
+    mediaType: 'video',
+    resolution: '720',
+    fps: null,
+    containerFormat: 'auto',
+    audioFormat: 'mp3',
+    includeSubtitles: false,
+    subtitleLanguage: 'en'
+  });
+  assert.ok(validateVideoDownloadOptions({ resolution: '1080', containerFormat: 'exe' }).error);
+  assert.ok(validateVideoDownloadOptions({ resolution: '1080', includeSubtitles: true, subtitleLanguage: 'en; --exec' }).error);
+  assert.ok(validateVideoDownloadOptions({ resolution: '0' }).error);
+});
+
+
+test('supports audio-only extraction in allowed output formats', () => {
+  assert.deepEqual(validateVideoDownloadOptions({ mediaType: 'audio', audioFormat: 'opus' }), {
+    mediaType: 'audio',
+    resolution: '',
+    fps: null,
+    containerFormat: 'auto',
+    audioFormat: 'opus',
+    includeSubtitles: false,
+    subtitleLanguage: 'en'
+  });
+  assert.ok(validateVideoDownloadOptions({ mediaType: 'audio', audioFormat: 'wav' }).error);
+  assert.ok(validateVideoDownloadOptions({ mediaType: 'audio', includeSubtitles: true }).error);
 });
 
 test('builds expected format selectors, including decimal FPS', () => {
@@ -95,6 +141,49 @@ test('accepts individual SoundCloud track URLs only', () => {
   assert.ok(validateSoundCloudUrl('https://soundcloud.com.evil.test/artist/track').error);
   assert.ok(validateSoundCloudUrl('https://user:pass@soundcloud.com/artist/track').error);
   assert.ok(validateSoundCloudUrl('https://soundcloud.com:8443/artist/track').error);
+});
+
+
+test('accepts SoundCloud set URLs but not track or profile URLs as playlists', () => {
+  assert.equal(validateSoundCloudPlaylistUrl('https://soundcloud.com/artist/sets/favorites').error, undefined);
+  assert.ok(validateSoundCloudPlaylistUrl('https://soundcloud.com/artist/track').error);
+  assert.ok(validateSoundCloudPlaylistUrl('https://soundcloud.com/artist/sets').error);
+  assert.ok(validateSoundCloudPlaylistUrl('https://soundcloud.com.evil.test/artist/sets/favorites').error);
+  assert.ok(validateSoundCloudPlaylistUrl('https://user:pass@soundcloud.com/artist/sets/favorites').error);
+});
+
+test('accepts only supported YouTube playlist URLs for video playlist imports', () => {
+  assert.equal(validatePlaylistUrl('video', 'https://www.youtube.com/playlist?list=PL123456').error, undefined);
+  assert.ok(validatePlaylistUrl('video', 'https://www.youtube.com/watch?v=abc123').error);
+  assert.ok(validatePlaylistUrl('video', 'https://example.com/playlist?list=PL123456').error);
+  assert.equal(validatePlaylistUrl('music', 'https://soundcloud.com/artist/sets/favorites').error, undefined);
+  assert.ok(validatePlaylistUrl('other', 'https://soundcloud.com/artist/sets/favorites').error);
+});
+
+test('normalizes playlist entries to unique, allowlisted individual URLs', () => {
+  const entries = normalizePlaylistEntries({
+    entries: [
+      { id: 'abc12345', title: 'First', webpage_url: 'https://www.youtube.com/watch?v=abc12345', duration: 30 },
+      { id: 'abc12345', title: 'Duplicate', url: 'https://www.youtube.com/watch?v=abc12345' },
+      { id: 'evil12345', title: 'External', webpage_url: 'https://example.com/watch?v=evil12345' },
+      { id: 'second99', title: 'Second' }
+    ]
+  }, 'video');
+  assert.equal(entries.length, 2);
+  assert.equal(entries[0].title, 'First');
+  assert.equal(entries[1].url, 'https://www.youtube.com/watch?v=second99');
+});
+
+test('normalizes SoundCloud playlist entries only when they are individual track URLs', () => {
+  const entries = normalizePlaylistEntries({
+    entries: [
+      { title: 'Track', webpage_url: 'https://soundcloud.com/artist/track' },
+      { title: 'Set', webpage_url: 'https://soundcloud.com/artist/sets/favorites' },
+      { title: 'Other site', webpage_url: 'https://example.com/artist/track' }
+    ]
+  }, 'music');
+  assert.equal(entries.length, 1);
+  assert.equal(entries[0].url, 'https://soundcloud.com/artist/track');
 });
 
 test('recognises only SoundCloud original-download formats as downloadable', () => {

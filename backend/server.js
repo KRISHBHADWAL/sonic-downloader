@@ -74,6 +74,92 @@ function validateSoundCloudUrl(value) {
   return { url: parsed.toString() };
 }
 
+
+function validateSoundCloudPlaylistUrl(value) {
+  if (typeof value !== 'string' || value.length > MAX_URL_LENGTH) return { error: 'Enter a valid SoundCloud set URL.' };
+  let parsed;
+  try { parsed = new URL(value); } catch { return { error: 'Enter a valid SoundCloud set URL.' }; }
+  if (!['http:', 'https:'].includes(parsed.protocol)) return { error: 'Only HTTP and HTTPS URLs are supported.' };
+  if (parsed.username || parsed.password || parsed.port) return { error: 'URL credentials and custom ports are not allowed.' };
+
+  const hostname = parsed.hostname.toLowerCase().replace(/\.$/, '');
+  const segments = parsed.pathname.split('/').filter(Boolean);
+  if (!SOUNDCLOUD_HOSTS.has(hostname) ||
+      segments.length !== 3 ||
+      !segments[0] ||
+      segments[1].toLowerCase() !== 'sets' ||
+      !segments[2]) {
+    return { error: 'Use a SoundCloud set URL in the form soundcloud.com/artist/sets/name.' };
+  }
+  return { url: parsed.toString() };
+}
+
+function validatePlaylistUrl(mode, value) {
+  if (mode === 'music') return validateSoundCloudPlaylistUrl(value);
+  if (mode !== 'video') return { error: 'Choose either video or music playlist mode.' };
+
+  const checked = validateVideoUrl(value);
+  if (checked.error) return checked;
+  const parsed = new URL(checked.url);
+  const youtubeHosts = new Set(['youtube.com', 'www.youtube.com', 'm.youtube.com', 'music.youtube.com']);
+  if (!youtubeHosts.has(parsed.hostname.toLowerCase().replace(/\.$/, '')) ||
+      !parsed.searchParams.get('list')) {
+    return { error: 'Use a YouTube playlist URL containing a playlist ID.' };
+  }
+  return { url: parsed.toString() };
+}
+
+/**
+ * Convert yt-dlp flat-playlist entries into individual, allowlisted media URLs.
+ * Playlist URLs are never passed to the download endpoints: each selected
+ * entry is checked again by the existing single-item validators.
+ */
+function normalizePlaylistEntries(info, mode) {
+  if (!info || !Array.isArray(info.entries)) return [];
+  const entries = [];
+  const seen = new Set();
+
+  for (const entry of info.entries.slice(0, 200)) {
+    if (!entry || typeof entry !== 'object') continue;
+    const candidates = [entry.webpage_url, entry.original_url, entry.url]
+      .filter(candidate => typeof candidate === 'string' && /^https?:\/\//i.test(candidate));
+    if (mode === 'video' && !candidates.length &&
+        typeof entry.id === 'string' && /^[A-Za-z0-9_-]{6,20}$/.test(entry.id)) {
+      candidates.push('https://www.youtube.com/watch?v=' + entry.id);
+    }
+
+    let mediaUrl = null;
+    for (const candidate of candidates) {
+      const checked = mode === 'music'
+        ? validateSoundCloudUrl(candidate)
+        : mode === 'video'
+          ? validateVideoUrl(candidate)
+          : { error: 'Unsupported playlist mode.' };
+      if (!checked.error) {
+        mediaUrl = checked.url;
+        break;
+      }
+    }
+    if (!mediaUrl || seen.has(mediaUrl)) continue;
+    seen.add(mediaUrl);
+
+    const thumbnail = typeof entry.thumbnail === 'string'
+      ? entry.thumbnail
+      : Array.isArray(entry.thumbnails) && entry.thumbnails[0] && typeof entry.thumbnails[0].url === 'string'
+        ? entry.thumbnails[0].url
+        : null;
+    entries.push({
+      url: mediaUrl,
+      id: typeof entry.id === 'string' ? entry.id : null,
+      title: typeof entry.title === 'string' && entry.title.trim() ? entry.title.trim() : 'Untitled item',
+      thumbnail,
+      duration: Number.isFinite(Number(entry.duration)) ? Number(entry.duration) : null
+    });
+  }
+
+  return entries;
+}
+
 function isSoundCloudOriginalDownloadAvailable(info) {
   return Boolean(info && Array.isArray(info.formats) && info.formats.some(format =>
     format && format.format_id === 'download'
@@ -97,6 +183,40 @@ function buildFormat(resolution, fpsInput) {
   const height = '[height<=' + resolution + ']';
   const fps = fpsInput ? '[fps<=' + fpsInput.replace(/fps$/i, '') + ']' : '';
   return 'bestvideo' + height + fps + '+bestaudio/best' + height + fps;
+}
+
+
+function validateVideoDownloadOptions(body) {
+  const request = body && typeof body === 'object' ? body : {};
+  const mediaType = String(request.mediaType || 'video').toLowerCase();
+  const resolution = String(request.resolution || '');
+  const fps = request.fps && request.fps !== 'Any'
+    ? String(request.fps).replace(/fps$/i, '')
+    : null;
+  const heightValue = Number(resolution);
+  const fpsValue = fps === null ? null : Number(fps);
+  const containerFormat = String(request.containerFormat || 'auto').toLowerCase();
+  const audioFormat = String(request.audioFormat || 'mp3').toLowerCase();
+  const includeSubtitles = request.includeSubtitles === true;
+  const subtitleLanguage = String(request.subtitleLanguage || 'en').trim();
+
+  if (!['video', 'audio'].includes(mediaType)) return { error: 'Choose video or audio output.' };
+  if (mediaType === 'video' && (!/^\d+$/.test(resolution) || !Number.isFinite(heightValue) || heightValue < 1 || heightValue > 4320)) {
+    return { error: 'Choose a valid resolution between 1p and 4320p.' };
+  }
+  if (!['mp3', 'm4a', 'opus'].includes(audioFormat)) return { error: 'Choose a supported audio format.' };
+  if (mediaType === 'audio' && includeSubtitles) return { error: 'Subtitles are available for video output only.' };
+  if (fps !== null && (!Number.isFinite(fpsValue) || fpsValue < 1 || fpsValue > 240)) {
+    return { error: 'Choose a valid frame rate.' };
+  }
+  if (!['auto', 'mp4', 'mkv', 'webm'].includes(containerFormat)) {
+    return { error: 'Choose a supported output container.' };
+  }
+  if (includeSubtitles && !/^(?:all|[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})?)$/.test(subtitleLanguage)) {
+    return { error: 'Choose a valid subtitle language code.' };
+  }
+
+  return { mediaType, resolution, fps, containerFormat, audioFormat, includeSubtitles, subtitleLanguage };
 }
 
 function parseYtDlpProgress(line) {
@@ -358,7 +478,11 @@ app.post('/video-info', (req, res) => {
         title: info.title || 'Untitled video',
         duration: info.duration || null,
         thumbnail: info.thumbnail || null,
-        formats
+        formats,
+        subtitleLanguages: [...new Set([
+          ...Object.keys(info.subtitles || {}),
+          ...Object.keys(info.automatic_captions || {})
+        ])].filter(language => typeof language === 'string').sort().slice(0, 50)
       };
     }
   );
@@ -435,23 +559,51 @@ app.post('/music-download', (req, res) => {
   });
 });
 
+
+app.post('/playlist-info', (req, res) => {
+  const mode = req.body && req.body.mode;
+  const checked = validatePlaylistUrl(mode, req.body && req.body.url);
+  if (checked.error) return res.status(400).json({ error: checked.error });
+
+  let cookieArgs = [];
+  if (mode === 'music') {
+    try { cookieArgs = getSoundCloudCookieArgs(); }
+    catch (error) { return res.status(500).json({ error: error.message }); }
+  }
+
+  runYtDlp([
+    ...cookieArgs,
+    '--flat-playlist',
+    '--playlist-end', '200',
+    '--dump-single-json',
+    '--skip-download',
+    '--no-warnings',
+    checked.url
+  ], res, stdout => {
+    const info = JSON.parse(stdout);
+    const entries = normalizePlaylistEntries(info, mode);
+    if (!entries.length) {
+      throw new Error('No supported individual media items were found in this playlist.');
+    }
+    return {
+      mode,
+      title: info.title || 'Untitled playlist',
+      entries,
+      totalEntries: Number.isFinite(Number(info.playlist_count))
+        ? Number(info.playlist_count)
+        : entries.length,
+      truncated: Number(info.playlist_count) > entries.length || entries.length >= 200
+    };
+  });
+});
+
 app.post('/download', (req, res) => {
   const checked = validateVideoUrl(req.body && req.body.url);
   if (checked.error) return res.status(400).json({ error: checked.error });
 
-  const resolution = String((req.body && req.body.resolution) || '');
-  const fps = req.body && req.body.fps && req.body.fps !== 'Any'
-    ? String(req.body.fps).replace(/fps$/i, '')
-    : null;
-  const heightValue = Number(resolution);
-  const fpsValue = fps === null ? null : Number(fps);
-
-  if (!/^\d+$/.test(resolution) || !Number.isFinite(heightValue) || heightValue < 1 || heightValue > 4320) {
-    return res.status(400).json({ error: 'Choose a valid resolution between 1p and 4320p.' });
-  }
-  if (fps !== null && (!Number.isFinite(fpsValue) || fpsValue < 1 || fpsValue > 240)) {
-    return res.status(400).json({ error: 'Choose a valid frame rate.' });
-  }
+  const options = validateVideoDownloadOptions(req.body);
+  if (options.error) return res.status(400).json({ error: options.error });
+  const { mediaType, resolution, fps, containerFormat, audioFormat, includeSubtitles, subtitleLanguage } = options;
 
   res.status(200).set({
     'Content-Type': 'text/event-stream; charset=utf-8',
@@ -462,15 +614,26 @@ app.post('/download', (req, res) => {
   if (typeof res.flushHeaders === 'function') res.flushHeaders();
   sendSseEvent(res, 'progress', { percent: 0, stage: 'Connecting to platform' });
 
-  runYtDlp([
+  const downloadArgs = [
     '--no-playlist',
     '--no-warnings',
-    '--newline',
-    '--format', buildFormat(resolution, fps),
-    '--output', '%(title).150B [%(id)s].%(ext)s',
+    '--newline'
+  ];
+  if (mediaType === 'audio') {
+    downloadArgs.push('--extract-audio', '--audio-format', audioFormat, '--format', 'bestaudio/best');
+  } else {
+    if (containerFormat !== 'auto') downloadArgs.push('--remux-video', containerFormat);
+    if (includeSubtitles) {
+      downloadArgs.push('--write-subs', '--write-auto-subs', '--embed-subs', '--sub-langs', subtitleLanguage, '--sub-format', 'srt/best');
+    }
+    downloadArgs.push('--format', buildFormat(resolution, fps));
+  }
+  downloadArgs.push('--output', '%(title).150B [%(id)s].%(ext)s',
     '--print', 'after_move:filepath',
     checked.url
-  ], res, stdout => {
+  );
+
+  runYtDlp(downloadArgs, res, stdout => {
     const reportedPath = stdout.split(/\r?\n/).map(line => line.trim()).filter(Boolean).pop();
     return { downloadPath: reportedPath };
   }, {
@@ -530,4 +693,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { app, validateVideoUrl, validateSoundCloudUrl, isSoundCloudOriginalDownloadAvailable, buildFormat, parseYtDlpProgress, resolveDownloadFile, createDownloadTicket, cleanupExpiredDownloads, beginDownloadTransfer };
+module.exports = { app, validateVideoUrl, validateSoundCloudUrl, validateSoundCloudPlaylistUrl, validatePlaylistUrl, normalizePlaylistEntries, validateVideoDownloadOptions, isSoundCloudOriginalDownloadAvailable, buildFormat, parseYtDlpProgress, resolveDownloadFile, createDownloadTicket, cleanupExpiredDownloads, beginDownloadTransfer };

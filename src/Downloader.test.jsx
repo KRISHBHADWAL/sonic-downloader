@@ -38,6 +38,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   vi.clearAllMocks();
+  localStorage.clear();
 });
 
 describe('video download journey', () => {
@@ -102,7 +103,7 @@ describe('SoundCloud music journey', () => {
 
     render(<Downloader />);
     fireEvent.click(screen.getByRole('tab', { name: /music/i }));
-    fireEvent.change(screen.getByLabelText('SOUNDCLOUD TRACK URL'), {
+    fireEvent.change(screen.getByLabelText('SOUNDCLOUD TRACK OR SET URL'), {
       target: { value: 'https://soundcloud.com/demo/demo-track' }
     });
     fireEvent.click(screen.getByRole('button', { name: /scan track/i }));
@@ -139,7 +140,7 @@ describe('SoundCloud music journey', () => {
 
     render(<Downloader />);
     fireEvent.click(screen.getByRole('tab', { name: /music/i }));
-    fireEvent.change(screen.getByLabelText('SOUNDCLOUD TRACK URL'), {
+    fireEvent.change(screen.getByLabelText('SOUNDCLOUD TRACK OR SET URL'), {
       target: { value: 'https://soundcloud.com/demo/stream-only-track' }
     });
     fireEvent.click(screen.getByRole('button', { name: /scan track/i }));
@@ -166,7 +167,7 @@ describe('SoundCloud music journey', () => {
 
     render(<Downloader />);
     fireEvent.click(screen.getByRole('tab', { name: /music/i }));
-    fireEvent.change(screen.getByLabelText('SOUNDCLOUD TRACK URL'), {
+    fireEvent.change(screen.getByLabelText('SOUNDCLOUD TRACK OR SET URL'), {
       target: { value: 'https://soundcloud.com/demo/downloadable-track' }
     });
     fireEvent.click(screen.getByRole('button', { name: /scan track/i }));
@@ -175,5 +176,150 @@ describe('SoundCloud music journey', () => {
 
     expect(await screen.findByText(/soundcloud did not provide an original downloadable file/i)).toBeInTheDocument();
     expect(openedUrls).toHaveLength(0);
+  });
+});
+
+describe('download workspace', () => {
+  it('adds a deduplicated batch of URLs to the queue', async () => {
+    render(<Downloader />);
+    fireEvent.change(screen.getByLabelText(/paste multiple url/i), {
+      target: { value: 'https://www.youtube.com/watch?v=first123\nhttps://www.youtube.com/watch?v=second123\nhttps://www.youtube.com/watch?v=first123' }
+    });
+    fireEvent.click(screen.getByRole('button', { name: /add to queue/i }));
+    expect(await screen.findByText('2 item(s) added.')).toBeInTheDocument();
+    expect(document.querySelectorAll('.queue-item')).toHaveLength(2);
+  });
+
+  it('imports a playlist and queues only the selected entries', async () => {
+    axios.post.mockResolvedValueOnce({
+      data: {
+        mode: 'video',
+        title: 'Weekend playlist',
+        truncated: false,
+        entries: [
+          { url: 'https://www.youtube.com/watch?v=first123', title: 'First video', duration: 90 },
+          { url: 'https://www.youtube.com/watch?v=second123', title: 'Second video', duration: 120 }
+        ]
+      }
+    });
+    render(<Downloader />);
+    fireEvent.change(screen.getByLabelText('VIDEO SOURCE URL'), {
+      target: { value: 'https://www.youtube.com/playlist?list=PL123456' }
+    });
+    fireEvent.click(screen.getByRole('button', { name: /scan youtube playlist/i }));
+    expect(await screen.findByText('Weekend playlist')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('checkbox', { name: /first video/i }));
+    fireEvent.click(screen.getByRole('button', { name: /add selected to queue/i }));
+    expect(await screen.findByText('1 item(s) added.')).toBeInTheDocument();
+    expect(document.querySelectorAll('.queue-item')).toHaveLength(1);
+    expect(screen.getAllByText('https://www.youtube.com/watch?v=second123').length).toBeGreaterThan(0);
+  });
+
+
+  it('supports direct audio-only downloads using the selected audio format', async () => {
+    const { openedUrls } = captureBrowserDownloads();
+    axios.post.mockResolvedValueOnce({
+      data: { title: 'Audio source', formats: [], subtitleLanguages: [] }
+    });
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(eventStreamResponse([
+      'event: complete\ndata: {"downloadUrl":"/download/audio-only-ticket","filename":"audio-source.m4a","expiresInSeconds":600}'
+    ])));
+
+    render(<Downloader />);
+    fireEvent.click(screen.getByText(/settings & desktop options/i));
+    fireEvent.change(screen.getByLabelText('VIDEO SOURCE OUTPUT'), { target: { value: 'audio' } });
+    fireEvent.change(screen.getByLabelText('VIDEO SOURCE URL'), {
+      target: { value: 'https://www.youtube.com/watch?v=audio123' }
+    });
+    fireEvent.click(screen.getByRole('button', { name: /analyse link/i }));
+    expect(await screen.findByText(/audio-only extraction is ready/i)).toBeInTheDocument();
+
+
+    fireEvent.change(screen.getByLabelText('AUDIO EXTRACTION FORMAT'), { target: { value: 'm4a' } });
+    fireEvent.click(screen.getByRole('button', { name: /download audio/i }));
+
+    expect(await screen.findByText(/your file is ready/i)).toBeInTheDocument();
+    expect(global.fetch).toHaveBeenCalledWith(
+      'http://127.0.0.1:4000/download',
+      expect.objectContaining({
+        body: JSON.stringify({ url: 'https://www.youtube.com/watch?v=audio123', mediaType: 'audio', audioFormat: 'm4a' })
+      })
+    );
+    await waitFor(() => expect(openedUrls).toEqual(['http://127.0.0.1:4000/download/audio-only-ticket']));
+  });
+
+  it('adds subtitle and container preferences only when explicitly enabled', async () => {
+    const { openedUrls } = captureBrowserDownloads();
+    axios.post.mockResolvedValueOnce({
+      data: {
+        title: 'Captioned video',
+        formats: [{ height: 720, fps: 30 }],
+        subtitleLanguages: ['en', 'fr']
+      }
+    });
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(eventStreamResponse([
+      'event: complete\ndata: {"downloadUrl":"/download/subtitle-ticket","filename":"captioned.mkv","expiresInSeconds":600}'
+    ])));
+
+    render(<Downloader />);
+    fireEvent.click(screen.getByText(/settings & desktop options/i));
+    fireEvent.change(screen.getByLabelText('VIDEO SOURCE URL'), {
+      target: { value: 'https://www.youtube.com/watch?v=captions123' }
+    });
+    fireEvent.click(screen.getByRole('button', { name: /analyse link/i }));
+    expect(await screen.findByText('Captioned video')).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText('VIDEO CONTAINER'), { target: { value: 'mkv' } });
+    fireEvent.click(screen.getByLabelText(/embed available subtitles/i));
+    fireEvent.change(screen.getByLabelText('SUBTITLE LANGUAGE'), { target: { value: 'fr' } });
+    fireEvent.click(screen.getByRole('button', { name: /download video/i }));
+
+    expect(await screen.findByText(/your file is ready/i)).toBeInTheDocument();
+    expect(global.fetch).toHaveBeenCalledWith(
+      'http://127.0.0.1:4000/download',
+      expect.objectContaining({
+        body: JSON.stringify({
+          url: 'https://www.youtube.com/watch?v=captions123',
+          resolution: '720',
+          fps: null,
+          containerFormat: 'mkv',
+          includeSubtitles: true,
+          subtitleLanguage: 'fr'
+        })
+      })
+    );
+    await waitFor(() => expect(openedUrls).toEqual(['http://127.0.0.1:4000/download/subtitle-ticket']));
+  });
+
+  it('processes queued video items with the saved default quality and records history', async () => {
+    const { openedUrls } = captureBrowserDownloads();
+    axios.post.mockResolvedValueOnce({
+      data: { title: 'Queued demo', formats: [{ height: 720 }, { height: 1080 }] }
+    });
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(eventStreamResponse([
+      'event: complete\ndata: {"downloadUrl":"/download/queue-ticket","filename":"queued-demo.mp4","expiresInSeconds":600}'
+    ])));
+    render(<Downloader />);
+    fireEvent.change(screen.getByLabelText(/paste multiple url/i), {
+      target: { value: 'https://www.youtube.com/watch?v=queued123' }
+    });
+    fireEvent.click(screen.getByRole('button', { name: /add to queue/i }));
+    fireEvent.click(screen.getByRole('button', { name: /start queue/i }));
+
+    expect(await screen.findByText('COMPLETED')).toBeInTheDocument();
+    expect(axios.post).toHaveBeenCalledWith(
+      'http://127.0.0.1:4000/video-info',
+      { url: 'https://www.youtube.com/watch?v=queued123' },
+      expect.objectContaining({ timeout: 120000, signal: expect.anything() })
+    );
+    expect(global.fetch).toHaveBeenCalledWith(
+      'http://127.0.0.1:4000/download',
+      expect.objectContaining({
+        body: JSON.stringify({ url: 'https://www.youtube.com/watch?v=queued123', resolution: '1080', fps: null })
+      })
+    );
+    await waitFor(() => expect(openedUrls).toEqual(['http://127.0.0.1:4000/download/queue-ticket']));
+    expect((await screen.findAllByText('Queued demo')).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/queued-demo[.]mp4/).length).toBeGreaterThan(0);
   });
 });

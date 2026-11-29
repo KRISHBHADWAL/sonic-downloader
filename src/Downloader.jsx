@@ -1,8 +1,16 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import axios from 'axios';
+import { deliverDownload } from './platform/download.js';
+import { DEFAULT_PREFERENCES, STORAGE_KEYS, chooseVideoFormat, createQueueItems, parseUrlList, readStorage, writeStorage } from './downloads/workspace.js';
 import './Downloader.css';
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:4000';
+
+function awaitErrorMessage(error) {
+  if (error && error.response && error.response.data && error.response.data.error) return error.response.data.error;
+  if (error && typeof error.message === 'string') return error.message;
+  return 'The queue item failed. Check the URL and backend service.';
+}
 
 async function errorMessage(error) {
   const payload = error && error.response && error.response.data;
@@ -11,19 +19,8 @@ async function errorMessage(error) {
   return 'The request failed. Check the URL and backend service.';
 }
 
-function openDownload(downloadUrl) {
-  const target = new URL(downloadUrl, API_BASE_URL);
-  if (target.origin !== new URL(API_BASE_URL).origin) {
-    throw new Error('The API returned an invalid download location.');
-  }
-
-  const anchor = document.createElement('a');
-  anchor.href = target.toString();
-  anchor.rel = 'noopener';
-  anchor.style.display = 'none';
-  document.body.appendChild(anchor);
-  anchor.click();
-  anchor.remove();
+function openDownload(downloadUrl, filename) {
+  return deliverDownload(downloadUrl, filename, API_BASE_URL);
 }
 
 function formatDuration(seconds) {
@@ -34,7 +31,7 @@ function formatDuration(seconds) {
   return minutes + ':' + remainder;
 }
 
-async function readDownloadEvents(response, onProgress) {
+async function readDownloadEvents(response, onProgress, signal) {
   if (!response.ok) {
     const payload = await response.json().catch(() => ({}));
     throw new Error(payload.error || 'The backend could not prepare this download.');
@@ -44,6 +41,8 @@ async function readDownloadEvents(response, onProgress) {
   }
 
   const reader = response.body.getReader();
+  const abortReader = () => { reader.cancel().catch(() => {}); };
+  if (signal) signal.addEventListener('abort', abortReader, { once: true });
   const decoder = new TextDecoder();
   let buffer = '';
   let result = null;
@@ -93,6 +92,7 @@ async function readDownloadEvents(response, onProgress) {
       }
     }
   } finally {
+    if (signal) signal.removeEventListener('abort', abortReader);
     reader.releaseLock();
   }
 
@@ -107,6 +107,7 @@ const Downloader = () => {
   const [resolution, setResolution] = useState('');
   const [fps, setFps] = useState('Any');
   const [formats, setFormats] = useState([]);
+  const [subtitleLanguages, setSubtitleLanguages] = useState([]);
   const [videoTitle, setVideoTitle] = useState('');
   const [musicInfo, setMusicInfo] = useState(null);
   const [message, setMessage] = useState('');
@@ -117,12 +118,54 @@ const Downloader = () => {
   const [downloadStage, setDownloadStage] = useState('');
   const [showProgress, setShowProgress] = useState(false);
   const [downloadComplete, setDownloadComplete] = useState(false);
+  const [queueInput, setQueueInput] = useState('');
+  const [queue, setQueue] = useState(() => {
+    const stored = readStorage(STORAGE_KEYS.queue, []);
+    return Array.isArray(stored) ? stored
+      .filter(item => item && typeof item.id === 'string' && typeof item.url === 'string' && ['video', 'music'].includes(item.mode))
+      .map(item => item.status === 'downloading'
+        ? { ...item, status: 'queued', error: 'Previous session ended before this item completed.' }
+        : item) : [];
+  });
+  const [history, setHistory] = useState(() => {
+    const stored = readStorage(STORAGE_KEYS.history, []);
+    return Array.isArray(stored) ? stored.filter(item =>
+      item && typeof item.id === 'string' && typeof item.url === 'string' && typeof item.downloadedAt === 'string'
+    ) : [];
+  });
+  const [preferences, setPreferences] = useState(() => ({
+    ...DEFAULT_PREFERENCES,
+    ...(readStorage(STORAGE_KEYS.preferences, {}) || {})
+  }));
+  const [queueRunning, setQueueRunning] = useState(false);
+  const [loadingPlaylist, setLoadingPlaylist] = useState(false);
+  const [playlistInfo, setPlaylistInfo] = useState(null);
+  const [playlistSelected, setPlaylistSelected] = useState([]);
+  const queueRef = useRef(queue);
+  const queueRunningRef = useRef(false);
+  const activeControllerRef = useRef(null);
+
+  useEffect(() => {
+    queueRef.current = queue;
+    writeStorage(STORAGE_KEYS.queue, queue);
+  }, [queue]);
+
+  useEffect(() => {
+    writeStorage(STORAGE_KEYS.history, history);
+  }, [history]);
+
+  useEffect(() => {
+    writeStorage(STORAGE_KEYS.preferences, preferences);
+  }, [preferences]);
 
   const resetResults = () => {
     setFormats([]);
+    setSubtitleLanguages([]);
     setResolution('');
     setVideoTitle('');
     setMusicInfo(null);
+    setPlaylistInfo(null);
+    setPlaylistSelected([]);
     setMessage('');
     setShowProgress(false);
     setDownloadComplete(false);
@@ -142,6 +185,239 @@ const Downloader = () => {
     resetResults();
   };
 
+  const updateQueue = updater => {
+    setQueue(current => typeof updater === 'function' ? updater(current) : updater);
+  };
+
+  const addQueueUrls = (urls, modeOverride = mode) => {
+    const parsed = Array.isArray(urls) ? { urls, invalid: [] } : parseUrlList(urls);
+    const created = createQueueItems(parsed.urls, modeOverride, queueRef.current);
+    if (created.items.length) updateQueue(current => [...current, ...created.items]);
+    const details = [];
+    if (created.items.length) details.push(created.items.length + ' item(s) added');
+    if (created.duplicates) details.push(created.duplicates + ' duplicate(s) skipped');
+    if (parsed.invalid.length) details.push(parsed.invalid.length + ' invalid URL(s) ignored');
+    setMessage(details.length ? details.join(' · ') + '.' : 'No new valid URLs were found.');
+    setVariant(created.items.length ? 'success' : 'warning');
+    return created.items.length;
+  };
+
+  const pasteQueue = async () => {
+    try {
+      const clipboardText = await navigator.clipboard.readText();
+      setQueueInput(current => current ? current + '\n' + clipboardText : clipboardText);
+      setVariant('info');
+      setMessage('Clipboard content added to the batch input.');
+    } catch {
+      setVariant('warning');
+      setMessage('Clipboard access was unavailable. Paste the URLs into the batch box manually.');
+    }
+  };
+
+  const pasteCurrentUrl = async () => {
+    try {
+      const clipboardText = (await navigator.clipboard.readText()).trim();
+      if (clipboardText) updateUrl(clipboardText);
+    } catch {
+      setVariant('warning');
+      setMessage('Clipboard access was unavailable. Paste the URL into the source field manually.');
+    }
+  };
+
+  const fetchPlaylistInfo = async () => {
+    if (!url.trim()) {
+      setVariant('warning');
+      setMessage('Paste a playlist URL first.');
+      return;
+    }
+    setLoadingPlaylist(true);
+    setPlaylistInfo(null);
+    setPlaylistSelected([]);
+    try {
+      const response = await axios.post(API_BASE_URL + '/playlist-info', {
+        url: url.trim(),
+        mode
+      }, { timeout: 120000 });
+      const entries = Array.isArray(response.data && response.data.entries)
+        ? response.data.entries.filter(entry => entry && typeof entry.url === 'string')
+        : [];
+      if (!entries.length) {
+        throw new Error('No supported individual items were found in this playlist.');
+      }
+      setPlaylistInfo({ ...(response.data || {}), mode, entries });
+      setPlaylistSelected(entries.map(entry => entry.url));
+      setVariant('success');
+      setMessage('Playlist scanned. Select the individual items to add to your queue.');
+    } catch (error) {
+      setVariant('danger');
+      setMessage(await errorMessage(error));
+    } finally {
+      setLoadingPlaylist(false);
+    }
+  };
+
+  const addSelectedPlaylist = () => {
+    if (!playlistInfo || !playlistSelected.length) {
+      setVariant('warning');
+      setMessage('Select at least one playlist item first.');
+      return;
+    }
+    addQueueUrls(playlistSelected, playlistInfo.mode);
+  };
+
+  const processQueue = async () => {
+    if (queueRunningRef.current) return;
+    queueRunningRef.current = true;
+    setQueueRunning(true);
+    let completedCount = 0;
+    let failedCount = 0;
+
+    try {
+      while (true) {
+        const next = queueRef.current.find(item => item && item.status === 'queued');
+        if (!next) break;
+
+        const controller = new AbortController();
+        activeControllerRef.current = controller;
+        updateQueue(current => current.map(item => item.id === next.id
+          ? { ...item, status: 'downloading', attempts: (item.attempts || 0) + 1, error: '' }
+          : item));
+
+        try {
+          const isTrack = next.mode === 'music';
+          const infoResponse = await axios.post(
+            API_BASE_URL + (isTrack ? '/music-info' : '/video-info'),
+            { url: next.url },
+            { timeout: 120000, signal: controller.signal }
+          );
+          let endpoint;
+          let payload;
+
+          if (isTrack) {
+            if (!infoResponse.data.downloadAvailable) {
+              throw new Error('SoundCloud does not offer an original downloadable file for this track.');
+            }
+            endpoint = '/music-download';
+            payload = { url: next.url };
+          } else {
+            endpoint = '/download';
+            if (preferences.outputType === 'audio') {
+              payload = { url: next.url, mediaType: 'audio', audioFormat: preferences.audioFormat || 'mp3' };
+            } else {
+              const selected = chooseVideoFormat(infoResponse.data.formats, preferences.defaultResolution);
+              if (!selected) throw new Error('No downloadable video formats were found for this URL.');
+              payload = { url: next.url, resolution: selected.resolution, fps: selected.fps };
+              if (preferences.containerFormat && preferences.containerFormat !== 'auto') payload.containerFormat = preferences.containerFormat;
+              const itemSubtitleLanguages = Array.isArray(infoResponse.data.subtitleLanguages)
+                ? infoResponse.data.subtitleLanguages
+                : [];
+              if (preferences.includeSubtitles && itemSubtitleLanguages.length) {
+                payload.includeSubtitles = true;
+                payload.subtitleLanguage = preferences.subtitleLanguage === 'all'
+                  ? 'all'
+                  : itemSubtitleLanguages.includes(preferences.subtitleLanguage)
+                    ? preferences.subtitleLanguage
+                    : itemSubtitleLanguages[0];
+              }
+            }
+          }
+
+          const streamResponse = await fetch(API_BASE_URL + endpoint, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
+            body: JSON.stringify(payload),
+            signal: controller.signal
+          });
+          const result = await readDownloadEvents(streamResponse, progress => {
+            const percent = Number(progress.percent);
+            updateQueue(current => current.map(item => item.id === next.id
+              ? {
+                ...item,
+                progress: Number.isFinite(percent) ? Math.round(Math.max(0, Math.min(100, percent))) : item.progress,
+                stage: progress.stage || item.stage || 'Downloading'
+              }
+              : item));
+          }, controller.signal);
+          if (!result || typeof result.downloadUrl !== 'string') {
+            throw new Error('The backend did not return a download link.');
+          }
+          await openDownload(result.downloadUrl, result.filename);
+
+          const title = infoResponse.data.title || infoResponse.data.artist || 'Downloaded media';
+          const completedAt = new Date().toISOString();
+          setHistory(current => [{
+            id: 'history-' + next.id,
+            url: next.url,
+            mode: next.mode,
+            title,
+            filename: result.filename || '',
+            downloadedAt: completedAt
+          }, ...current.filter(item => item.url !== next.url)].slice(0, 100));
+          updateQueue(current => current.map(item => item.id === next.id
+            ? { ...item, status: 'completed', title, filename: result.filename || '', completedAt, error: '' }
+            : item));
+          completedCount += 1;
+        } catch (error) {
+          const cancelled = controller.signal.aborted || (error && error.name === 'AbortError');
+          updateQueue(current => current.map(item => item.id === next.id
+            ? { ...item, status: cancelled ? 'cancelled' : 'failed', error: cancelled ? 'Cancelled by user.' : awaitErrorMessage(error) }
+            : item));
+          if (!cancelled) failedCount += 1;
+        } finally {
+          if (activeControllerRef.current === controller) activeControllerRef.current = null;
+        }
+      }
+    } finally {
+      queueRunningRef.current = false;
+      setQueueRunning(false);
+      if (preferences.notifications && typeof Notification !== 'undefined' && Notification.permission === 'granted' && (completedCount || failedCount)) {
+        new Notification('Sonic Downloader', {
+          body: completedCount + ' completed · ' + failedCount + ' failed'
+        });
+      }
+    }
+  };
+
+  const cancelActiveDownload = () => {
+    if (activeControllerRef.current) activeControllerRef.current.abort();
+  };
+
+  const retryQueueItem = itemId => {
+    updateQueue(current => current.map(item =>
+      item.id === itemId && ['failed', 'cancelled'].includes(item.status)
+        ? { ...item, status: 'queued', error: '' }
+        : item
+    ));
+    window.setTimeout(() => processQueue(), 0);
+  };
+
+  const removeQueueItem = itemId => {
+    updateQueue(current => current.filter(item => item.id !== itemId || item.status === 'downloading'));
+  };
+
+  const enableNotifications = async checked => {
+    if (!checked) {
+      setPreferences(current => ({ ...current, notifications: false }));
+      return;
+    }
+    if (typeof Notification === 'undefined') {
+      setVariant('warning');
+      setMessage('Desktop notifications are not supported by this browser.');
+      return;
+    }
+    let permission = Notification.permission;
+    try {
+      if (permission === 'default') permission = await Notification.requestPermission();
+    } catch {
+      permission = 'denied';
+    }
+    setPreferences(current => ({ ...current, notifications: permission === 'granted' }));
+    if (permission !== 'granted') {
+      setVariant('warning');
+      setMessage('Notification permission was not granted. Queue processing will still work.');
+    }
+  };
+
   const fetchMediaInfo = async event => {
     event.preventDefault();
     if (!url.trim()) {
@@ -152,7 +428,9 @@ const Downloader = () => {
 
     setLoadingInfo(true);
     setFormats([]);
+    setSubtitleLanguages([]);
     setResolution('');
+    setVideoTitle('');
     setMusicInfo(null);
     setDownloadProgress(0);
     setShowProgress(false);
@@ -179,19 +457,26 @@ const Downloader = () => {
       const nextFormats = Array.isArray(response.data.formats)
         ? response.data.formats.filter(item => Number(item.height) <= 4320)
         : [];
-      if (!nextFormats.length) {
-        setVariant('warning');
-        setMessage('No downloadable video formats were found for this URL.');
-        return;
-      }
-
-      setFormats(nextFormats);
+      setSubtitleLanguages(Array.isArray(response.data.subtitleLanguages)
+        ? response.data.subtitleLanguages.filter(item => typeof item === 'string' && item.length <= 32).slice(0, 50)
+        : []);
       setVideoTitle(response.data.title || 'Video ready');
       const heights = [...new Set(nextFormats.map(item => String(item.height)))]
         .sort((a, b) => Number(b) - Number(a));
-      setResolution(heights[0] || '');
+      setFormats(nextFormats);
+      const preferredFormat = chooseVideoFormat(nextFormats, preferences.defaultResolution);
+      setResolution(preferredFormat ? preferredFormat.resolution : (heights[0] || ''));
+
+      if (!nextFormats.length && preferences.outputType !== 'audio') {
+        setVariant('warning');
+        setMessage('No downloadable video formats were found for this URL. Switch the output preference to audio-only to try extracting an available audio stream.');
+        return;
+      }
+
       setVariant('success');
-      setMessage('Video information loaded. Choose a quality and start the download.');
+      setMessage(nextFormats.length
+        ? 'Video information loaded. Choose a quality and start the download.'
+        : 'Source information loaded. Audio-only extraction is ready.');
     } catch (error) {
       setVariant('danger');
       setMessage(await errorMessage(error));
@@ -210,7 +495,7 @@ const Downloader = () => {
 
   const startDownload = async event => {
     event.preventDefault();
-    if (mode === 'video' && (!url.trim() || !resolution)) {
+    if (mode === 'video' && (!url.trim() || (preferences.outputType !== 'audio' && !resolution))) {
       setVariant('warning');
       setMessage('Fetch video information and select a resolution first.');
       return;
@@ -233,7 +518,20 @@ const Downloader = () => {
       const endpoint = mode === 'music' ? '/music-download' : '/download';
       const payload = mode === 'music'
         ? { url: url.trim() }
-        : { url: url.trim(), resolution, fps: fps === 'Any' ? null : fps };
+        : preferences.outputType === 'audio'
+          ? { url: url.trim(), mediaType: 'audio', audioFormat: preferences.audioFormat || 'mp3' }
+          : { url: url.trim(), resolution, fps: fps === 'Any' ? null : fps };
+      if (mode === 'video' && preferences.outputType !== 'audio') {
+        if (preferences.containerFormat && preferences.containerFormat !== 'auto') payload.containerFormat = preferences.containerFormat;
+        if (preferences.includeSubtitles && subtitleLanguages.length) {
+          payload.includeSubtitles = true;
+          payload.subtitleLanguage = preferences.subtitleLanguage === 'all'
+            ? 'all'
+            : subtitleLanguages.includes(preferences.subtitleLanguage)
+              ? preferences.subtitleLanguage
+              : subtitleLanguages[0];
+        }
+      }
       const response = await fetch(API_BASE_URL + endpoint, {
         method: 'POST',
         headers: {
@@ -254,7 +552,19 @@ const Downloader = () => {
         throw new Error('The backend did not return a download link.');
       }
 
-      openDownload(result.downloadUrl);
+      await openDownload(result.downloadUrl, result.filename);
+      const completedAt = new Date().toISOString();
+      const completedTitle = mode === 'music'
+        ? (musicInfo && musicInfo.title) || 'Downloaded SoundCloud track'
+        : videoTitle || 'Downloaded video';
+      setHistory(current => [{
+        id: 'history-direct-' + Date.now(),
+        url: url.trim(),
+        mode,
+        title: completedTitle,
+        filename: result.filename || '',
+        downloadedAt: completedAt
+      }, ...current.filter(item => item.url !== url.trim())].slice(0, 100));
       setDownloadProgress(100);
       setDownloadStage('File ready — browser download started');
       setDownloadComplete(true);
@@ -329,7 +639,7 @@ const Downloader = () => {
           </div>
 
           <form onSubmit={fetchMediaInfo} className="source-form">
-            <label htmlFor="media-url">{isMusic ? 'SOUNDCLOUD TRACK URL' : 'VIDEO SOURCE URL'}</label>
+            <label htmlFor="media-url">{isMusic ? 'SOUNDCLOUD TRACK OR SET URL' : 'VIDEO SOURCE URL'}</label>
             <div className="url-row">
               <span className="url-prefix" aria-hidden="true">↗</span>
               <input
@@ -346,12 +656,54 @@ const Downloader = () => {
                 {loadingInfo ? <><span className="button-spinner" /> SCANNING</> : isMusic ? 'SCAN TRACK ↗' : 'ANALYSE LINK ↗'}
               </button>
             </div>
-            <p className="field-hint">{isMusic
-              ? 'INDIVIDUAL SOUNDCLOUD TRACKS · ORIGINAL DOWNLOADS ONLY'
-              : 'SUPPORTED SOURCES: YOUTUBE · INSTAGRAM · SNAPCHAT'}</p>
+            <div className="field-action-row">
+              <button className="text-button" type="button" onClick={pasteCurrentUrl} disabled={loadingInfo || loadingDownload}>PASTE FROM CLIPBOARD</button>
+              <span className="field-hint">{isMusic
+                ? 'SOUNDCLOUD INDIVIDUAL TRACKS · ORIGINAL DOWNLOADS ONLY'
+                : 'SUPPORTED SOURCES: YOUTUBE · INSTAGRAM · SNAPCHAT'}</span>
+            </div>
           </form>
+          <div className="playlist-import-row">
+            <button className="text-button" type="button" onClick={fetchPlaylistInfo} disabled={loadingPlaylist || loadingInfo || loadingDownload}>
+              {loadingPlaylist ? 'SCANNING PLAYLIST…' : isMusic ? 'SCAN SOUNDCLOUD SET' : 'SCAN YOUTUBE PLAYLIST'}
+            </button>
+            <span>Imports individual items into your queue; each item is validated again before downloading.</span>
+          </div>
 
           {message && <div className={'notice notice--' + variant} role="status">{message}</div>}
+
+          {playlistInfo && Array.isArray(playlistInfo.entries) && (
+            <section className="playlist-result" aria-label="Playlist item selection">
+              <div className="workspace-heading">
+                <div><span className="panel-kicker">PLAYLIST IMPORT</span><h3>{playlistInfo.title}</h3></div>
+                <span className="panel-chip">{playlistInfo.entries.length} ITEMS</span>
+              </div>
+              <div className="playlist-tools">
+                <button type="button" className="text-button" onClick={() => setPlaylistSelected(playlistInfo.entries.map(entry => entry.url))}>SELECT ALL</button>
+                <button type="button" className="text-button" onClick={() => setPlaylistSelected([])}>SELECT NONE</button>
+                <span>{playlistSelected.length} selected</span>
+              </div>
+              <div className="playlist-track-list">
+                {playlistInfo.entries.map((entry, index) => (
+                  <label className="playlist-track" key={entry.url}>
+                    <input
+                      type="checkbox"
+                      checked={playlistSelected.includes(entry.url)}
+                      onChange={event => setPlaylistSelected(current => event.target.checked
+                        ? [...current, entry.url]
+                        : current.filter(urlValue => urlValue !== entry.url))}
+                    />
+                    <span className="playlist-track-index">{String(index + 1).padStart(2, '0')}</span>
+                    <span className="playlist-track-title">{entry.title}</span>
+                    {formatDuration(entry.duration) && <small>{formatDuration(entry.duration)}</small>}
+                  </label>
+                ))}
+              </div>
+              {playlistInfo.truncated && <p className="workspace-note">The import is limited to the first 200 items. Split a larger playlist into smaller sections.</p>}
+              {playlistInfo.mode === 'music' && <p className="workspace-note">Each SoundCloud track is checked separately. Tracks without an original download remain unavailable and will be marked as failed in the queue.</p>}
+              <button type="button" className="neon-button neon-button--primary" onClick={addSelectedPlaylist} disabled={!playlistSelected.length}>ADD SELECTED TO QUEUE</button>
+            </section>
+          )}
 
           {isMusic && musicInfo && (
             <section className="music-result" aria-label="SoundCloud track information">
@@ -377,7 +729,7 @@ const Downloader = () => {
                 </div>
               </div>
               <div className="music-action-row">
-                <div className="music-policy-note">Only SoundCloud's original downloadable file is offered. No stream capture or playlist ripping.</div>
+                <div className="music-policy-note">Only SoundCloud's original downloadable files are offered. Set imports queue individual tracks, and each track must be downloadable. No stream capture.</div>
                 <button
                   className="neon-button neon-button--music"
                   type="button"
@@ -390,26 +742,33 @@ const Downloader = () => {
             </section>
           )}
 
-          {!isMusic && formats.length > 0 && (
+          {!isMusic && (formats.length > 0 || (preferences.outputType === 'audio' && videoTitle)) && (
             <form className="quality-form" onSubmit={startDownload}>
-              <div className="section-divider"><span>02 / OUTPUT CONFIGURATION</span><span className="ready-indicator">FORMATS READY</span></div>
+              <div className="section-divider"><span>02 / OUTPUT CONFIGURATION</span><span className="ready-indicator">{preferences.outputType === 'audio' ? 'AUDIO EXTRACTION READY' : 'FORMATS READY'}</span></div>
               <div className="video-title">{videoTitle}</div>
+              {preferences.outputType === 'audio' && (
+                <p className="workspace-note">Audio-only output: {String(preferences.audioFormat || 'mp3').toUpperCase()}. FFmpeg is required for conversion.</p>
+              )}
               <div className="quality-grid">
-                <div className="input-block">
-                  <label htmlFor="resolution">VIDEO QUALITY</label>
-                  <select id="resolution" value={resolution} onChange={event => { setResolution(event.target.value); setFps('Any'); }}>
-                    {resolutions.map(item => <option key={item} value={item}>{item}p</option>)}
-                  </select>
-                </div>
-                <div className="input-block">
-                  <label htmlFor="fps">FRAME RATE</label>
-                  <select id="fps" value={fps} onChange={event => setFps(event.target.value)}>
-                    <option value="Any">Any available</option>
-                    {fpsOptions.map(item => <option key={item} value={item + 'fps'}>{item} FPS or lower</option>)}
-                  </select>
-                </div>
-                <button className="neon-button neon-button--download" type="submit" disabled={loadingDownload || loadingInfo || !resolution}>
-                  {loadingDownload ? <><span className="button-spinner" /> PREPARING</> : <><span aria-hidden="true">↓</span> DOWNLOAD VIDEO</>}
+                {preferences.outputType !== 'audio' && (
+                  <>
+                    <div className="input-block">
+                      <label htmlFor="resolution">VIDEO QUALITY</label>
+                      <select id="resolution" value={resolution} onChange={event => { setResolution(event.target.value); setFps('Any'); }}>
+                        {resolutions.map(item => <option key={item} value={item}>{item}p</option>)}
+                      </select>
+                    </div>
+                    <div className="input-block">
+                      <label htmlFor="fps">FRAME RATE</label>
+                      <select id="fps" value={fps} onChange={event => setFps(event.target.value)}>
+                        <option value="Any">Any available</option>
+                        {fpsOptions.map(item => <option key={item} value={item + 'fps'}>{item} FPS or lower</option>)}
+                      </select>
+                    </div>
+                  </>
+                )}
+                <button className="neon-button neon-button--download" type="submit" disabled={loadingDownload || loadingInfo || (preferences.outputType !== 'audio' && !resolution)}>
+                  {loadingDownload ? <><span className="button-spinner" /> PREPARING</> : <><span aria-hidden="true">↓</span> DOWNLOAD {preferences.outputType === 'audio' ? 'AUDIO' : 'VIDEO'}</>}
                 </button>
               </div>
             </form>
@@ -441,6 +800,129 @@ const Downloader = () => {
             </section>
           )}
         </section>
+
+        <section className="workspace-panel" aria-label="Download queue">
+          <div className="workspace-heading">
+            <div><span className="panel-kicker">04 / DOWNLOAD WORKSPACE</span><h2>Queue manager</h2></div>
+            <span className="panel-chip">{queue.filter(item => item.status === 'queued').length} WAITING</span>
+          </div>
+          <label className="workspace-label" htmlFor="batch-urls">PASTE MULTIPLE URLS · ONE PER LINE</label>
+          <textarea
+            id="batch-urls"
+            className="batch-input"
+            value={queueInput}
+            onChange={event => setQueueInput(event.target.value)}
+            onDragOver={event => event.preventDefault()}
+            onDrop={event => {
+              event.preventDefault();
+              const dropped = event.dataTransfer.getData('text/uri-list') || event.dataTransfer.getData('text/plain');
+              if (dropped) setQueueInput(current => current ? current + '\n' + dropped : dropped);
+            }}
+            placeholder={mode === 'music'
+              ? 'https://soundcloud.com/artist/track-one\nhttps://soundcloud.com/artist/track-two'
+              : 'https://www.youtube.com/watch?v=video-one\nhttps://www.youtube.com/watch?v=video-two'}
+            rows={3}
+          />
+          <div className="workspace-actions">
+            <button type="button" className="text-button" onClick={pasteQueue}>PASTE CLIPBOARD</button>
+            <button type="button" className="text-button" onClick={() => setQueueInput('')}>CLEAR INPUT</button>
+            <button type="button" className="neon-button neon-button--primary" onClick={() => { addQueueUrls(queueInput); setQueueInput(''); }} disabled={!queueInput.trim()}>ADD TO QUEUE</button>
+          </div>
+          <div className="queue-actions">
+            <button type="button" className="neon-button neon-button--download" onClick={processQueue} disabled={queueRunning || !queue.some(item => item.status === 'queued')}> {queueRunning ? 'QUEUE RUNNING' : 'START QUEUE'} </button>
+            <button type="button" className="text-button" onClick={cancelActiveDownload} disabled={!queueRunning}>CANCEL CURRENT</button>
+            <button type="button" className="text-button" onClick={() => updateQueue(current => current.filter(item => item.status !== 'completed'))}>CLEAR COMPLETED</button>
+          </div>
+          <div className="queue-list">
+            {queue.length ? queue.map(item => (
+              <div className="queue-item" key={item.id}>
+                <div className="queue-item-main">
+                  <span className={'queue-status queue-status--' + item.status}>{item.status.toUpperCase()}</span>
+                  <strong>{item.title || item.url}</strong>
+                  <small>{item.mode === 'music' ? 'SOUNDCLOUD' : 'VIDEO'} · {item.filename || item.url}</small>
+                  {item.status === 'downloading' && (
+                    <>
+                      <div className="queue-progress" role="progressbar" aria-label="Queue item progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow={item.progress || 0}>
+                        <span style={{ width: (item.progress || 0) + '%' }} />
+                      </div>
+                      <small>{item.progress || 0}% · {item.stage || 'Preparing download'}</small>
+                    </>
+                  )}
+                  {item.error && <small className="queue-error">{item.error}</small>}
+                </div>
+                <div className="queue-item-actions">
+                  {['failed', 'cancelled'].includes(item.status) && <button type="button" className="text-button" onClick={() => retryQueueItem(item.id)}>RETRY</button>}
+                  {item.status !== 'downloading' && <button type="button" className="text-button" onClick={() => removeQueueItem(item.id)}>REMOVE</button>}
+                </div>
+              </div>
+            )) : <p className="workspace-empty">Your queue is empty. Add URLs above or import a playlist.</p>}
+          </div>
+          <p className="workspace-note">Queue jobs run one at a time. Completed files are handed to your browser's download manager; browser download preferences control the save location.</p>
+        </section>
+
+        <section className="workspace-panel" aria-label="Download history">
+          <div className="workspace-heading">
+            <div><span className="panel-kicker">05 / DOWNLOAD HISTORY</span><h2>Recent download hand-offs</h2></div>
+            <span className="panel-chip">{history.length} SAVED</span>
+          </div>
+          {history.length ? (
+            <div className="history-list">
+              {history.map(item => (
+                <div className="history-item" key={item.id}>
+                  <div><strong>{item.title}</strong><small>{item.filename || item.url} · {new Date(item.downloadedAt).toLocaleString()}</small></div>
+                  <button type="button" className="text-button" onClick={() => addQueueUrls([item.url], item.mode)}>QUEUE AGAIN</button>
+                </div>
+              ))}
+            </div>
+          ) : <p className="workspace-empty">Completed queue items handed to the browser appear here. This history does not scan or verify files in your Downloads folder.</p>}
+          {history.length > 0 && <button type="button" className="text-button" onClick={() => setHistory([])}>CLEAR HISTORY</button>}
+        </section>
+
+        <details className="workspace-panel settings-panel">
+          <summary>SETTINGS & DESKTOP OPTIONS</summary>
+          <div className="settings-grid">
+            <label htmlFor="default-resolution">DEFAULT VIDEO QUALITY</label>
+            <select id="default-resolution" value={preferences.defaultResolution} onChange={event => setPreferences(current => ({ ...current, defaultResolution: event.target.value }))}>
+              <option value="480">480p</option>
+              <option value="720">720p</option>
+              <option value="1080">1080p</option>
+              <option value="1440">1440p</option>
+              <option value="2160">2160p</option>
+            </select>
+            <label htmlFor="output-type">VIDEO SOURCE OUTPUT</label>
+            <select id="output-type" value={preferences.outputType || 'video'} onChange={event => setPreferences(current => ({ ...current, outputType: event.target.value }))}>
+              <option value="video">Video file</option>
+              <option value="audio">Extract audio only</option>
+            </select>
+            <label htmlFor="audio-format">AUDIO EXTRACTION FORMAT</label>
+            <select id="audio-format" value={preferences.audioFormat || 'mp3'} onChange={event => setPreferences(current => ({ ...current, audioFormat: event.target.value }))}>
+              <option value="mp3">MP3</option>
+              <option value="m4a">M4A</option>
+              <option value="opus">Opus</option>
+            </select>
+            <label htmlFor="container-format">VIDEO CONTAINER</label>
+            <select id="container-format" value={preferences.containerFormat || 'auto'} onChange={event => setPreferences(current => ({ ...current, containerFormat: event.target.value }))}>
+              <option value="auto">Automatic</option>
+              <option value="mp4">MP4</option>
+              <option value="mkv">MKV</option>
+              <option value="webm">WebM</option>
+            </select>
+            <label className="notification-setting" htmlFor="include-subtitles">
+              <input id="include-subtitles" type="checkbox" checked={Boolean(preferences.includeSubtitles)} disabled={preferences.outputType === 'audio' || !subtitleLanguages.length} onChange={event => setPreferences(current => ({ ...current, includeSubtitles: event.target.checked }))} />
+              EMBED AVAILABLE SUBTITLES IN VIDEO
+            </label>
+            <label htmlFor="subtitle-language">SUBTITLE LANGUAGE</label>
+            <select id="subtitle-language" value={preferences.subtitleLanguage || (subtitleLanguages[0] || 'en')} disabled={!subtitleLanguages.length || preferences.outputType === 'audio'} onChange={event => setPreferences(current => ({ ...current, subtitleLanguage: event.target.value }))}>
+              {subtitleLanguages.length ? subtitleLanguages.map(language => <option key={language} value={language}>{language}</option>) : <option value="en">Not available for the current video</option>}
+            </select>
+            <label className="notification-setting" htmlFor="queue-notifications">
+              <input id="queue-notifications" type="checkbox" checked={Boolean(preferences.notifications)} onChange={event => enableNotifications(event.target.checked)} />
+              ENABLE DESKTOP NOTIFICATIONS
+            </label>
+          </div>
+          <p className="workspace-note">Output preferences apply to direct video downloads and the queue. Audio extraction and subtitle embedding require FFmpeg to be installed alongside yt-dlp. Subtitle choices come from the most recently scanned video; automatic captions may be included. Preferences, recent history, and the queue are saved in this browser. History records files handed to the browser, not verified files. A future desktop build can provide a native save dialog through the isolated desktop download bridge.</p>
+          <a className="text-button desktop-roadmap-link" href="https://github.com/KRISHBHADWAL/sonic-downloader/tree/master/desktop" target="_blank" rel="noreferrer">DESKTOP PACKAGING NOTES ↗</a>
+        </details>
 
         <div className="trust-row">
           <span><i>✦</i> FORMAT CONTROL</span>
