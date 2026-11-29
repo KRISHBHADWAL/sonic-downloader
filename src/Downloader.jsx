@@ -1144,7 +1144,7 @@ const Downloader = () => {
               className="text-button"
               onClick={cancelActiveDownload}
               disabled={!queueRunning || queueNativeSaveOpen}
-            >{queueNativeSaveOpen ? 'SAVE DIALOG OPEN' : 'CANCEL CURRENT'}</button>
+            >{queueNativeSaveOpen ? 'NATIVE SAVE IN PROGRESS' : 'CANCEL CURRENT'}</button>
             <button type="button" className="text-button" onClick={() => updateQueue(current => current.filter(item => item.status !== 'completed'))}>CLEAR COMPLETED</button>
           </div>
           <div className="queue-list">
@@ -1172,7 +1172,7 @@ const Downloader = () => {
             )) : <p className="workspace-empty">Your queue is empty. Add URLs above or import a playlist.</p>}
           </div>
           <p className="workspace-note">{queueNativeSaveOpen
-            ? 'A native Save As dialog is open. Use its Save or Cancel control to finish the current queue item.'
+            ? 'Sonic is saving the prepared file to your selected desktop location. If the Save As dialog is still open, use its Cancel button; after choosing a destination, let the local file transfer finish.'
             : 'Queue jobs run one at a time. In the desktop app, each item opens a native save dialog and successful saves appear in the local file library. In the web app, the browser download manager controls the save location.'}</p>
         </section>
 

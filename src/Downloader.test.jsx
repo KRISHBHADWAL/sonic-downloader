@@ -250,8 +250,8 @@ describe('download workspace', () => {
     fireEvent.click(screen.getByRole('button', { name: /start queue/i }));
 
     await waitFor(() => expect(desktopDownload).toHaveBeenCalledOnce());
-    expect(screen.getByRole('button', { name: /save dialog open/i })).toBeDisabled();
-    expect(screen.getByText(/native save as dialog is open/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /native save in progress/i })).toBeDisabled();
+    expect(screen.getByText(/sonic is saving the prepared file/i)).toBeInTheDocument();
 
     finishNativeSave({
       cancelled: true
