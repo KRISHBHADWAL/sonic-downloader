@@ -612,25 +612,59 @@ describe('download workspace', () => {
 });
 
 describe('native desktop file library', () => {
-  function installDesktopBridge(deleteSavedDownload) {
+  function installDesktopBridge(deleteSavedDownload, items = [{
+    id: 'saved-file-1',
+    filename: 'video.mp4',
+    savedAt: '2026-11-29T00:00:00.000Z',
+    size: 1024,
+    exists: true
+  }]) {
     const bridge = {
       isDesktop: true,
       runtime: { ready: true, version: '2026.10.26', youtubeReady: true },
       apiBaseUrl: 'http://127.0.0.1:40000',
       getApiConfig: vi.fn().mockResolvedValue({ apiToken: 'test-token' }),
-      listSavedDownloads: vi.fn().mockResolvedValue([{
-        id: 'saved-file-1',
-        filename: 'video.mp4',
-        savedAt: '2026-11-29T00:00:00.000Z',
-        size: 1024,
-        exists: true
-      }]),
+      listSavedDownloads: vi.fn().mockResolvedValue(items),
       showSavedDownload: vi.fn().mockResolvedValue(true),
       deleteSavedDownload
     };
     window.sonicDesktop = bridge;
     return bridge;
   }
+
+
+  it('searches and sorts the local file library', async () => {
+    installDesktopBridge(vi.fn(), [
+      {
+        id: 'saved-z',
+        filename: 'zebra.mp4',
+        savedAt: '2026-11-29T00:00:00.000Z',
+        size: 100,
+        exists: true
+      },
+      {
+        id: 'saved-a',
+        filename: 'alpha.mp4',
+        savedAt: '2026-11-25T00:00:00.000Z',
+        size: 300,
+        exists: true
+      }
+    ]);
+
+    render(<Downloader />);
+    await screen.findByText('zebra.mp4');
+    const names = () => Array.from(
+      document.querySelectorAll('.desktop-library .history-item strong')
+    ).map(node => node.textContent);
+
+    expect(names()).toEqual(['zebra.mp4', 'alpha.mp4']);
+    fireEvent.change(screen.getByLabelText('Sort saved files'), { target: { value: 'size' } });
+    await waitFor(() => expect(names()).toEqual(['alpha.mp4', 'zebra.mp4']));
+
+    fireEvent.change(screen.getByLabelText('Search saved files'), { target: { value: 'zebra' } });
+    await waitFor(() => expect(names()).toEqual(['zebra.mp4']));
+    expect(screen.queryByText('alpha.mp4')).toBeNull();
+  });
 
   it('removes a saved file from the desktop library after confirmed native deletion', async () => {
     const bridge = installDesktopBridge(vi.fn().mockResolvedValue({

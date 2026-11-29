@@ -158,6 +158,8 @@ const Downloader = () => {
     typeof window !== 'undefined' && window.sonicDesktop ? window.sonicDesktop.runtime : null
   );
   const [desktopLibrary, setDesktopLibrary] = useState([]);
+  const [desktopLibrarySearch, setDesktopLibrarySearch] = useState('');
+  const [desktopLibrarySort, setDesktopLibrarySort] = useState('newest');
   const isDesktop = typeof window !== 'undefined' && Boolean(window.sonicDesktop && window.sonicDesktop.isDesktop);
   const [desktopApiToken, setDesktopApiToken] = useState('');
   const [desktopApiConfigReady, setDesktopApiConfigReady] = useState(!isDesktop);
@@ -227,6 +229,20 @@ const Downloader = () => {
       if (componentMountedRef.current) setDesktopLibrary([]);
     }
   };
+
+  const visibleDesktopLibrary = desktopLibrary
+    .filter(item => !desktopLibrarySearch.trim() ||
+      String(item.filename || '').toLowerCase().includes(desktopLibrarySearch.trim().toLowerCase()))
+    .slice()
+    .sort((left, right) => {
+      if (desktopLibrarySort === 'name') {
+        return String(left.filename || '').localeCompare(String(right.filename || ''), undefined, { sensitivity: 'base' });
+      }
+      if (desktopLibrarySort === 'size') {
+        return (Number(right.size) || 0) - (Number(left.size) || 0);
+      }
+      return (Date.parse(right.savedAt) || 0) - (Date.parse(left.savedAt) || 0);
+    });
 
   const checkDesktopRuntime = async () => {
     const bridge = typeof window !== 'undefined' ? window.sonicDesktop : null;
@@ -1176,9 +1192,29 @@ const Downloader = () => {
                 <div><span className="panel-kicker">NATIVE FILE LIBRARY</span><h3>Saved on this computer</h3></div>
                 <button type="button" className="text-button" onClick={refreshDesktopLibrary}>REFRESH</button>
               </div>
-              {desktopLibrary.length ? (
+              {desktopLibrary.length > 0 && (
+                <div className="desktop-library-controls">
+                  <input
+                    type="search"
+                    aria-label="Search saved files"
+                    value={desktopLibrarySearch}
+                    onChange={event => setDesktopLibrarySearch(event.target.value)}
+                    placeholder="Search saved filenames"
+                  />
+                  <select
+                    aria-label="Sort saved files"
+                    value={desktopLibrarySort}
+                    onChange={event => setDesktopLibrarySort(event.target.value)}
+                  >
+                    <option value="newest">Newest first</option>
+                    <option value="name">Name A–Z</option>
+                    <option value="size">Largest first</option>
+                  </select>
+                </div>
+              )}
+              {visibleDesktopLibrary.length ? (
                 <div className="history-list">
-                  {desktopLibrary.map(item => (
+                  {visibleDesktopLibrary.map(item => (
                     <div className="history-item" key={item.id}>
                       <div>
                         <strong>{item.filename}</strong>
@@ -1221,6 +1257,8 @@ const Downloader = () => {
                     </div>
                   ))}
                 </div>
+              ) : desktopLibrary.length > 0 ? (
+                <p className="workspace-empty">No saved files match that search.</p>
               ) : <p className="workspace-empty">Files saved through the desktop app will appear here. The web app cannot read your computer's Downloads folder.</p>}
             </section>
           )}
