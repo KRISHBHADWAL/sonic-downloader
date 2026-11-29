@@ -610,3 +610,51 @@ describe('download workspace', () => {
     expect(screen.getAllByText(/queued-demo[.]mp4/).length).toBeGreaterThan(0);
   });
 });
+
+describe('native desktop file library', () => {
+  function installDesktopBridge(deleteSavedDownload) {
+    const bridge = {
+      isDesktop: true,
+      runtime: { ready: true, version: '2026.10.26', youtubeReady: true },
+      apiBaseUrl: 'http://127.0.0.1:40000',
+      getApiConfig: vi.fn().mockResolvedValue({ apiToken: 'test-token' }),
+      listSavedDownloads: vi.fn().mockResolvedValue([{
+        id: 'saved-file-1',
+        filename: 'video.mp4',
+        savedAt: '2026-11-29T00:00:00.000Z',
+        size: 1024,
+        exists: true
+      }]),
+      showSavedDownload: vi.fn().mockResolvedValue(true),
+      deleteSavedDownload
+    };
+    window.sonicDesktop = bridge;
+    return bridge;
+  }
+
+  it('removes a saved file from the desktop library after confirmed native deletion', async () => {
+    const bridge = installDesktopBridge(vi.fn().mockResolvedValue({
+      removed: true,
+      fileMissing: false
+    }));
+    render(<Downloader />);
+
+    expect(await screen.findByText('video.mp4')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /delete file/i }));
+
+    expect(await screen.findByText(/deleted the saved file/i)).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText('video.mp4')).toBeNull());
+    expect(bridge.deleteSavedDownload).toHaveBeenCalledWith('saved-file-1');
+  });
+
+  it('keeps the library entry when the native deletion dialog is cancelled', async () => {
+    const bridge = installDesktopBridge(vi.fn().mockResolvedValue({ cancelled: true }));
+    render(<Downloader />);
+
+    expect(await screen.findByText('video.mp4')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /delete file/i }));
+
+    await waitFor(() => expect(bridge.deleteSavedDownload).toHaveBeenCalledWith('saved-file-1'));
+    expect(screen.getByText('video.mp4')).toBeInTheDocument();
+  });
+});

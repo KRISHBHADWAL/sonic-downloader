@@ -222,9 +222,9 @@ const Downloader = () => {
     if (!bridge || typeof bridge.listSavedDownloads !== 'function') return;
     try {
       const items = await bridge.listSavedDownloads();
-      setDesktopLibrary(Array.isArray(items) ? items : []);
+      if (componentMountedRef.current) setDesktopLibrary(Array.isArray(items) ? items : []);
     } catch {
-      setDesktopLibrary([]);
+      if (componentMountedRef.current) setDesktopLibrary([]);
     }
   };
 
@@ -233,8 +233,9 @@ const Downloader = () => {
     if (!bridge || typeof bridge.checkRuntime !== 'function') return;
     try {
       const status = await bridge.checkRuntime();
-      setDesktopRuntime(status);
+      if (componentMountedRef.current) setDesktopRuntime(status);
     } catch {
+      if (!componentMountedRef.current) return;
       setDesktopRuntime({
         ready: false,
         message: 'Could not check Python and yt-dlp. Restart the desktop application and try again.'
@@ -1149,7 +1150,7 @@ const Downloader = () => {
               </div>
             )) : <p className="workspace-empty">Your queue is empty. Add URLs above or import a playlist.</p>}
           </div>
-          <p className="workspace-note">Queue jobs run one at a time. Completed files are handed to your browser's download manager; browser download preferences control the save location.</p>
+          <p className="workspace-note">Queue jobs run one at a time. In the desktop app, each item opens a native save dialog and successful saves appear in the local file library. In the web app, the browser download manager controls the save location.</p>
         </section>
 
         <section className="workspace-panel" aria-label="Download history">
@@ -1196,6 +1197,27 @@ const Downloader = () => {
                           }
                         }}
                       >SHOW IN FOLDER</button>
+                      <button
+                        type="button"
+                        className="text-button queue-error"
+                        onClick={async () => {
+                          try {
+                            const result = await window.sonicDesktop.deleteSavedDownload(item.id);
+                            if (!componentMountedRef.current) return;
+                            if (result && !result.cancelled) {
+                              setDesktopLibrary(current => current.filter(saved => saved.id !== item.id));
+                              setVariant('success');
+                              setMessage(result.fileMissing
+                                ? 'Removed the missing file from the local library.'
+                                : 'Deleted the saved file.');
+                            }
+                          } catch (error) {
+                            if (!componentMountedRef.current) return;
+                            setVariant('danger');
+                            setMessage(error && error.message ? error.message : 'Could not delete that saved file.');
+                          }
+                        }}
+                      >DELETE FILE</button>
                     </div>
                   ))}
                 </div>
