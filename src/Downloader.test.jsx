@@ -364,8 +364,9 @@ describe('download workspace', () => {
       url: 'http://127.0.0.1:4000/download/native-ticket',
       filename: 'desktop-demo.mp4'
     });
-    expect(global.fetch).toHaveBeenCalledWith(
+    expect(axios.post).toHaveBeenCalledWith(
       'http://127.0.0.1:4000/video-info',
+      { url: 'https://www.youtube.com/watch?v=desktop123' },
       expect.objectContaining({
         headers: expect.objectContaining({ 'X-Sonic-API-Token': 'test-desktop-token' })
       })
