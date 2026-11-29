@@ -204,6 +204,7 @@ const Downloader = () => {
   );
   const [queueRunning, setQueueRunning] = useState(false);
   const [queuePaused, setQueuePaused] = useState(false);
+  const [queueNativeSaveOpen, setQueueNativeSaveOpen] = useState(false);
   const [loadingPlaylist, setLoadingPlaylist] = useState(false);
   const [playlistInfo, setPlaylistInfo] = useState(null);
   const [playlistSelected, setPlaylistSelected] = useState([]);
@@ -511,7 +512,17 @@ const Downloader = () => {
           if (!result || typeof result.downloadUrl !== 'string') {
             throw new Error('The backend did not return a download link.');
           }
-          const delivery = await openDownload(result.downloadUrl, result.filename, API_BASE_URL);
+          const nativeSaveDialog = isDesktop &&
+            typeof window !== 'undefined' &&
+            window.sonicDesktop &&
+            typeof window.sonicDesktop.download === 'function';
+          let delivery;
+          if (nativeSaveDialog) setQueueNativeSaveOpen(true);
+          try {
+            delivery = await openDownload(result.downloadUrl, result.filename, API_BASE_URL);
+          } finally {
+            if (nativeSaveDialog && componentMountedRef.current) setQueueNativeSaveOpen(false);
+          }
           if (!componentMountedRef.current || queueStopRequestedRef.current) break;
           if (delivery && delivery.savedDownload) {
             setDesktopLibrary(current => [
@@ -573,6 +584,11 @@ const Downloader = () => {
   };
 
   const cancelActiveDownload = () => {
+    if (queueNativeSaveOpen) {
+      setVariant('info');
+      setMessage('Use Cancel in the native Save As dialog to cancel this queue item.');
+      return;
+    }
     if (activeControllerRef.current) activeControllerRef.current.abort();
   };
 
@@ -1123,7 +1139,12 @@ const Downloader = () => {
           <div className="queue-actions">
             <button type="button" className="neon-button neon-button--download" onClick={processQueue} disabled={queueRunning || !desktopBackendReady || !queue.some(item => item.status === 'queued')}> {queueRunning ? 'QUEUE RUNNING' : queuePaused ? 'RESUME QUEUE' : 'START QUEUE'} </button>
             <button type="button" className="text-button" onClick={pauseQueue} disabled={!queueRunning || queuePaused}>PAUSE AFTER CURRENT</button>
-            <button type="button" className="text-button" onClick={cancelActiveDownload} disabled={!queueRunning}>CANCEL CURRENT</button>
+            <button
+              type="button"
+              className="text-button"
+              onClick={cancelActiveDownload}
+              disabled={!queueRunning || queueNativeSaveOpen}
+            >{queueNativeSaveOpen ? 'SAVE DIALOG OPEN' : 'CANCEL CURRENT'}</button>
             <button type="button" className="text-button" onClick={() => updateQueue(current => current.filter(item => item.status !== 'completed'))}>CLEAR COMPLETED</button>
           </div>
           <div className="queue-list">
@@ -1150,7 +1171,9 @@ const Downloader = () => {
               </div>
             )) : <p className="workspace-empty">Your queue is empty. Add URLs above or import a playlist.</p>}
           </div>
-          <p className="workspace-note">Queue jobs run one at a time. In the desktop app, each item opens a native save dialog and successful saves appear in the local file library. In the web app, the browser download manager controls the save location.</p>
+          <p className="workspace-note">{queueNativeSaveOpen
+            ? 'A native Save As dialog is open. Use its Save or Cancel control to finish the current queue item.'
+            : 'Queue jobs run one at a time. In the desktop app, each item opens a native save dialog and successful saves appear in the local file library. In the web app, the browser download manager controls the save location.'}</p>
         </section>
 
         <section className="workspace-panel" aria-label="Download history">
