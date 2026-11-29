@@ -1171,6 +1171,25 @@ const Downloader = () => {
                           }
                         }}
                       >SHOW IN FOLDER</button>
+                      <button
+                        type="button"
+                        className="text-button queue-error"
+                        onClick={async () => {
+                          try {
+                            const result = await window.sonicDesktop.deleteSavedDownload(item.id);
+                            if (result && !result.cancelled) {
+                              setDesktopLibrary(current => current.filter(saved => saved.id !== item.id));
+                              setVariant('success');
+                              setMessage(result.fileMissing
+                                ? 'Removed the missing file from the local library.'
+                                : 'Deleted the saved file.');
+                            }
+                          } catch (error) {
+                            setVariant('danger');
+                            setMessage(error && error.message ? error.message : 'Could not delete that saved file.');
+                          }
+                        }}
+                      >DELETE FILE</button>
                     </div>
                   ))}
                 </div>

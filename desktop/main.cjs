@@ -13,6 +13,7 @@ const {
   shell
 } = require('electron');
 const { detectMediaRuntime } = require('./runtime.cjs');
+const { stageSavedFileDeletion } = require('./library.cjs');
 const { randomUUID } = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -251,6 +252,46 @@ async function addSavedDownload(filePath) {
   return saveOperation;
 }
 
+async function removeSavedDownload(id) {
+  const removalOperation = savedDownloadsWriteQueue.then(async () => {
+    const current = readSavedDownloads();
+    const entry = current.find(item => item.id === id);
+    if (!entry) throw new Error('That saved download is no longer in the Sonic library.');
+
+    let staged = null;
+    let fileMissing = false;
+    try {
+      staged = await stageSavedFileDeletion(entry.filePath);
+    } catch (error) {
+      if (error.code === 'ENOENT') fileMissing = true;
+      else throw error;
+    }
+
+    const remaining = current.filter(item => item.id !== id);
+    try {
+      await writeSavedDownloads(remaining);
+    } catch (error) {
+      if (staged) await staged.rollback().catch(() => {});
+      throw error;
+    }
+
+    if (staged) {
+      try {
+        await staged.commit();
+      } catch (error) {
+        await writeSavedDownloads(current).catch(() => {});
+        await staged.rollback().catch(() => {});
+        throw error;
+      }
+    }
+
+    return { removed: true, fileMissing };
+  });
+
+  savedDownloadsWriteQueue = removalOperation.catch(() => {});
+  return removalOperation;
+}
+
 function assertTrustedRenderer(event) {
   if (!mainWindow || event.sender !== mainWindow.webContents) {
     throw new Error('This desktop action is not available to this window.');
@@ -377,6 +418,26 @@ function registerIpcHandlers() {
     if (!fs.existsSync(entry.filePath)) throw new Error('That file is no longer at its saved location.');
     shell.showItemInFolder(entry.filePath);
     return true;
+  });
+
+  ipcMain.handle('sonic:delete-saved-download', async (event, id) => {
+    assertTrustedRenderer(event);
+    if (typeof id !== 'string' || !id.trim()) throw new Error('Invalid saved-download ID.');
+    const entry = readSavedDownloads().find(item => item.id === id);
+    if (!entry) throw new Error('That saved download is no longer in the Sonic library.');
+
+    const confirmation = await dialog.showMessageBox(mainWindow, {
+      type: 'warning',
+      title: 'Delete saved file?',
+      message: 'Permanently delete "' + entry.filename + '"?',
+      detail: entry.filePath,
+      buttons: ['Delete file', 'Cancel'],
+      defaultId: 1,
+      cancelId: 1,
+      noLink: true
+    });
+    if (confirmation.response !== 0) return { cancelled: true };
+    return removeSavedDownload(id);
   });
 
   ipcMain.handle('sonic:notify', (event, payload) => {

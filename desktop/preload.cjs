@@ -27,6 +27,7 @@ contextBridge.exposeInMainWorld('sonicDesktop', Object.freeze({
   download: request => ipcRenderer.invoke('sonic:download', request),
   listSavedDownloads: () => ipcRenderer.invoke('sonic:list-saved-downloads'),
   showSavedDownload: id => ipcRenderer.invoke('sonic:show-saved-download', id),
+  deleteSavedDownload: id => ipcRenderer.invoke('sonic:delete-saved-download', id),
   notify: payload => ipcRenderer.invoke('sonic:notify', payload),
   checkRuntime: () => ipcRenderer.invoke('sonic:check-runtime')
 }));
