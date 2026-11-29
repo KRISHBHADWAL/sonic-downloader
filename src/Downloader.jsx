@@ -4,7 +4,10 @@ import { deliverDownload } from './platform/download.js';
 import { DEFAULT_PREFERENCES, STORAGE_KEYS, chooseVideoFormat, createQueueItems, parseUrlList, readStorage, writeStorage } from './downloads/workspace.js';
 import './Downloader.css';
 
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:4000';
+function getDesktopBridge() {
+  return typeof window !== 'undefined' ? window.sonicDesktop || null : null;
+}
+const DEFAULT_API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:4000';
 
 function awaitErrorMessage(error) {
   if (error && error.response && error.response.data && error.response.data.error) return error.response.data.error;
@@ -19,8 +22,22 @@ async function errorMessage(error) {
   return 'The request failed. Check the URL and backend service.';
 }
 
-function openDownload(downloadUrl, filename) {
-  return deliverDownload(downloadUrl, filename, API_BASE_URL);
+function openDownload(downloadUrl, filename, apiBaseUrl) {
+  return deliverDownload(downloadUrl, filename, apiBaseUrl);
+}
+
+function formatBytes(bytes) {
+  const value = Number(bytes);
+  if (!Number.isFinite(value) || value < 0) return 'Unknown size';
+  if (value < 1024) return value + ' B';
+  const units = ['KB', 'MB', 'GB', 'TB'];
+  let size = value / 1024;
+  let unit = 0;
+  while (size >= 1024 && unit < units.length - 1) {
+    size /= 1024;
+    unit += 1;
+  }
+  return size.toFixed(size >= 100 ? 0 : 1) + ' ' + units[unit];
 }
 
 function formatDuration(seconds) {
@@ -104,6 +121,19 @@ async function readDownloadEvents(response, onProgress, signal) {
 const Downloader = () => {
   const [mode, setMode] = useState('video');
   const [url, setUrl] = useState('');
+  const [desktopRuntime, setDesktopRuntime] = useState(() =>
+    typeof window !== 'undefined' && window.sonicDesktop ? window.sonicDesktop.runtime : null
+  );
+  const [desktopLibrary, setDesktopLibrary] = useState([]);
+  const isDesktop = typeof window !== 'undefined' && Boolean(window.sonicDesktop && window.sonicDesktop.isDesktop);
+  const [desktopApiToken, setDesktopApiToken] = useState('');
+  const [desktopApiConfigReady, setDesktopApiConfigReady] = useState(!isDesktop);
+  const [desktopApiConfigError, setDesktopApiConfigError] = useState('');
+  const desktopBridge = getDesktopBridge();
+  const API_BASE_URL = (desktopBridge && desktopBridge.apiBaseUrl) || DEFAULT_API_BASE_URL;
+  const API_HEADERS = desktopApiToken ? { 'X-Sonic-API-Token': desktopApiToken } : {};
+  const desktopApiReady = !isDesktop || desktopApiConfigReady;
+  const desktopBackendReady = !isDesktop || (desktopApiReady && Boolean(desktopRuntime && desktopRuntime.ready));
   const [resolution, setResolution] = useState('');
   const [fps, setFps] = useState('Any');
   const [formats, setFormats] = useState([]);
@@ -144,6 +174,66 @@ const Downloader = () => {
   const queueRef = useRef(queue);
   const queueRunningRef = useRef(false);
   const activeControllerRef = useRef(null);
+
+  const refreshDesktopLibrary = async () => {
+    const bridge = typeof window !== 'undefined' ? window.sonicDesktop : null;
+    if (!bridge || typeof bridge.listSavedDownloads !== 'function') return;
+    try {
+      const items = await bridge.listSavedDownloads();
+      setDesktopLibrary(Array.isArray(items) ? items : []);
+    } catch {
+      setDesktopLibrary([]);
+    }
+  };
+
+  const checkDesktopRuntime = async () => {
+    const bridge = typeof window !== 'undefined' ? window.sonicDesktop : null;
+    if (!bridge || typeof bridge.checkRuntime !== 'function') return;
+    try {
+      const status = await bridge.checkRuntime();
+      setDesktopRuntime(status);
+    } catch {
+      setDesktopRuntime({
+        ready: false,
+        message: 'Could not check Python and yt-dlp. Restart the desktop application and try again.'
+      });
+    }
+  };
+
+  useEffect(() => {
+    refreshDesktopLibrary();
+  }, []);
+
+  useEffect(() => {
+    if (!isDesktop) return undefined;
+    const bridge = typeof window !== 'undefined' ? window.sonicDesktop : null;
+    if (!bridge || typeof bridge.getApiConfig !== 'function') {
+      setDesktopApiConfigError('The desktop API handshake is unavailable. Restart the desktop application.');
+      setDesktopApiConfigReady(false);
+      return undefined;
+    }
+
+    let active = true;
+    bridge.getApiConfig()
+      .then(config => {
+        if (!active) return;
+        if (!config || typeof config.apiToken !== 'string' || !config.apiToken) {
+          throw new Error('The desktop API did not provide an authorisation token.');
+        }
+        setDesktopApiToken(config.apiToken);
+        setDesktopApiConfigReady(true);
+        setDesktopApiConfigError('');
+      })
+      .catch(error => {
+        if (!active) return;
+        setDesktopApiConfigReady(false);
+        setDesktopApiConfigError(error && error.message
+          ? error.message
+          : 'Could not connect to the local desktop API.');
+      });
+
+    return () => { active = false; };
+  }, [isDesktop]);
 
   useEffect(() => {
     queueRef.current = queue;
@@ -202,9 +292,20 @@ const Downloader = () => {
     return created.items.length;
   };
 
+  const readClipboardText = async () => {
+    const bridge = getDesktopBridge();
+    if (bridge && typeof bridge.readClipboard === 'function') {
+      return bridge.readClipboard();
+    }
+    if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.readText === 'function') {
+      return navigator.clipboard.readText();
+    }
+    throw new Error('Clipboard access is unavailable.');
+  };
+
   const pasteQueue = async () => {
     try {
-      const clipboardText = await navigator.clipboard.readText();
+      const clipboardText = await readClipboardText();
       setQueueInput(current => current ? current + '\n' + clipboardText : clipboardText);
       setVariant('info');
       setMessage('Clipboard content added to the batch input.');
@@ -216,7 +317,7 @@ const Downloader = () => {
 
   const pasteCurrentUrl = async () => {
     try {
-      const clipboardText = (await navigator.clipboard.readText()).trim();
+      const clipboardText = (await readClipboardText()).trim();
       if (clipboardText) updateUrl(clipboardText);
     } catch {
       setVariant('warning');
@@ -237,7 +338,7 @@ const Downloader = () => {
       const response = await axios.post(API_BASE_URL + '/playlist-info', {
         url: url.trim(),
         mode
-      }, { timeout: 120000 });
+      }, { timeout: 120000, headers: API_HEADERS });
       const entries = Array.isArray(response.data && response.data.entries)
         ? response.data.entries.filter(entry => entry && typeof entry.url === 'string')
         : [];
@@ -271,6 +372,7 @@ const Downloader = () => {
     setQueueRunning(true);
     let completedCount = 0;
     let failedCount = 0;
+    let libraryWarningCount = 0;
 
     try {
       while (true) {
@@ -288,7 +390,7 @@ const Downloader = () => {
           const infoResponse = await axios.post(
             API_BASE_URL + (isTrack ? '/music-info' : '/video-info'),
             { url: next.url },
-            { timeout: 120000, signal: controller.signal }
+            { timeout: 120000, signal: controller.signal, headers: API_HEADERS }
           );
           let endpoint;
           let payload;
@@ -324,7 +426,7 @@ const Downloader = () => {
 
           const streamResponse = await fetch(API_BASE_URL + endpoint, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
+            headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream', ...API_HEADERS },
             body: JSON.stringify(payload),
             signal: controller.signal
           });
@@ -341,7 +443,14 @@ const Downloader = () => {
           if (!result || typeof result.downloadUrl !== 'string') {
             throw new Error('The backend did not return a download link.');
           }
-          await openDownload(result.downloadUrl, result.filename);
+          const delivery = await openDownload(result.downloadUrl, result.filename, API_BASE_URL);
+          if (delivery && delivery.savedDownload) {
+            setDesktopLibrary(current => [
+              delivery.savedDownload,
+              ...current.filter(item => item.id !== delivery.savedDownload.id)
+            ]);
+          }
+          if (delivery && delivery.libraryWarning) libraryWarningCount += 1;
 
           const title = infoResponse.data.title || infoResponse.data.artist || 'Downloaded media';
           const completedAt = new Date().toISOString();
@@ -358,7 +467,8 @@ const Downloader = () => {
             : item));
           completedCount += 1;
         } catch (error) {
-          const cancelled = controller.signal.aborted || (error && error.name === 'AbortError');
+          const cancelled = controller.signal.aborted ||
+            (error && (error.name === 'AbortError' || error.code === 'DOWNLOAD_CANCELLED'));
           updateQueue(current => current.map(item => item.id === next.id
             ? { ...item, status: cancelled ? 'cancelled' : 'failed', error: cancelled ? 'Cancelled by user.' : awaitErrorMessage(error) }
             : item));
@@ -370,10 +480,21 @@ const Downloader = () => {
     } finally {
       queueRunningRef.current = false;
       setQueueRunning(false);
-      if (preferences.notifications && typeof Notification !== 'undefined' && Notification.permission === 'granted' && (completedCount || failedCount)) {
-        new Notification('Sonic Downloader', {
+      if (libraryWarningCount) {
+        setVariant('warning');
+        setMessage(libraryWarningCount + ' file(s) were saved, but the local desktop library could not be updated. You can still use the saved file at its chosen location.');
+      }
+      if (preferences.notifications && (completedCount || failedCount)) {
+        const notification = {
+          title: 'Sonic Downloader',
           body: completedCount + ' completed · ' + failedCount + ' failed'
-        });
+        };
+        const bridge = typeof window !== 'undefined' ? window.sonicDesktop : null;
+        if (bridge && typeof bridge.notify === 'function') {
+          bridge.notify(notification).catch(() => {});
+        } else if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+          new Notification(notification.title, { body: notification.body });
+        }
       }
     }
   };
@@ -398,6 +519,12 @@ const Downloader = () => {
   const enableNotifications = async checked => {
     if (!checked) {
       setPreferences(current => ({ ...current, notifications: false }));
+      return;
+    }
+    if (isDesktop && window.sonicDesktop && typeof window.sonicDesktop.notify === 'function') {
+      setPreferences(current => ({ ...current, notifications: true }));
+      setVariant('success');
+      setMessage('Native desktop notifications are enabled. Your operating system may control whether they are displayed.');
       return;
     }
     if (typeof Notification === 'undefined') {
@@ -439,7 +566,7 @@ const Downloader = () => {
 
     try {
       const endpoint = mode === 'music' ? '/music-info' : '/video-info';
-      const response = await axios.post(API_BASE_URL + endpoint, { url: url.trim() }, { timeout: 120000 });
+      const response = await axios.post(API_BASE_URL + endpoint, { url: url.trim() }, { timeout: 120000, headers: API_HEADERS });
 
       if (mode === 'music') {
         setMusicInfo(response.data);
@@ -536,7 +663,8 @@ const Downloader = () => {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Accept: 'text/event-stream'
+          Accept: 'text/event-stream',
+          ...API_HEADERS
         },
         body: JSON.stringify(payload)
       });
@@ -552,7 +680,13 @@ const Downloader = () => {
         throw new Error('The backend did not return a download link.');
       }
 
-      await openDownload(result.downloadUrl, result.filename);
+      const delivery = await openDownload(result.downloadUrl, result.filename);
+      if (delivery && delivery.savedDownload) {
+        setDesktopLibrary(current => [
+          delivery.savedDownload,
+          ...current.filter(item => item.id !== delivery.savedDownload.id)
+        ]);
+      }
       const completedAt = new Date().toISOString();
       const completedTitle = mode === 'music'
         ? (musicInfo && musicInfo.title) || 'Downloaded SoundCloud track'
@@ -566,14 +700,24 @@ const Downloader = () => {
         downloadedAt: completedAt
       }, ...current.filter(item => item.url !== url.trim())].slice(0, 100));
       setDownloadProgress(100);
-      setDownloadStage('File ready — browser download started');
+      setDownloadStage(isDesktop ? 'File saved to your selected location' : 'File ready — browser download started');
       setDownloadComplete(true);
-      setVariant('success');
-      setMessage('Your file is ready. Check your browser download manager for the transfer.');
+      setVariant(delivery && delivery.libraryWarning ? 'warning' : 'success');
+      setMessage(delivery && delivery.libraryWarning
+        ? delivery.libraryWarning
+        : isDesktop
+          ? 'Your file was saved to the location you selected.'
+          : 'Your file is ready. Check your browser download manager for the transfer.');
     } catch (error) {
-      setVariant('danger');
-      setDownloadStage('Download preparation failed');
-      setMessage(await errorMessage(error));
+      if (error && error.code === 'DOWNLOAD_CANCELLED') {
+        setVariant('info');
+        setDownloadStage('Save cancelled');
+        setMessage('Save cancelled. No file was saved.');
+      } else {
+        setVariant('danger');
+        setDownloadStage('Download preparation failed');
+        setMessage(await errorMessage(error));
+      }
     } finally {
       setLoadingDownload(false);
     }
@@ -652,7 +796,7 @@ const Downloader = () => {
                 autoComplete="url"
                 required
               />
-              <button className="neon-button neon-button--primary" type="submit" disabled={loadingInfo || loadingDownload}>
+              <button className="neon-button neon-button--primary" type="submit" disabled={loadingInfo || loadingDownload || !desktopBackendReady}>
                 {loadingInfo ? <><span className="button-spinner" /> SCANNING</> : isMusic ? 'SCAN TRACK ↗' : 'ANALYSE LINK ↗'}
               </button>
             </div>
@@ -664,11 +808,39 @@ const Downloader = () => {
             </div>
           </form>
           <div className="playlist-import-row">
-            <button className="text-button" type="button" onClick={fetchPlaylistInfo} disabled={loadingPlaylist || loadingInfo || loadingDownload}>
+            <button className="text-button" type="button" onClick={fetchPlaylistInfo} disabled={loadingPlaylist || loadingInfo || loadingDownload || !desktopBackendReady}>
               {loadingPlaylist ? 'SCANNING PLAYLIST…' : isMusic ? 'SCAN SOUNDCLOUD SET' : 'SCAN YOUTUBE PLAYLIST'}
             </button>
             <span>Imports individual items into your queue; each item is validated again before downloading.</span>
           </div>
+
+          {isDesktop && !desktopApiReady && (
+            <div className="notice notice--warning desktop-runtime-warning" role="alert">
+              <strong>CONNECTING TO LOCAL DESKTOP API</strong>
+              <p>{desktopApiConfigError || 'Establishing a secure connection to the embedded media service…'}</p>
+            </div>
+          )}
+
+          {desktopRuntime && !desktopRuntime.ready && (
+            <div className="notice notice--warning desktop-runtime-warning" role="alert">
+              <strong>DESKTOP MEDIA ENGINE NOT READY</strong>
+              <p>{desktopRuntime.message || 'Install Python 3.11 or newer and yt-dlp, then restart the application.'}</p>
+              <button type="button" className="text-button" onClick={checkDesktopRuntime}>CHECK AGAIN</button>
+            </div>
+          )}
+
+          {desktopRuntime && desktopRuntime.ready && (
+            <p className="desktop-runtime-ready" role="status">
+              <span aria-hidden="true">●</span> DESKTOP MEDIA ENGINE READY · yt-dlp {desktopRuntime.version} · Python {desktopRuntime.pythonVersion || '3.11+'}
+            </p>
+          )}
+
+          {desktopRuntime && desktopRuntime.ready && !desktopRuntime.youtubeReady && desktopRuntime.youtubeMessage && (
+            <div className="notice notice--warning desktop-youtube-warning" role="note">
+              <strong>YOUTUBE SUPPORT MAY BE LIMITED</strong>
+              <p>{desktopRuntime.youtubeMessage}</p>
+            </div>
+          )}
 
           {message && <div className={'notice notice--' + variant} role="status">{message}</div>}
 
@@ -734,7 +906,7 @@ const Downloader = () => {
                   className="neon-button neon-button--music"
                   type="button"
                   onClick={startDownload}
-                  disabled={!musicInfo.downloadAvailable || loadingDownload || loadingInfo}
+                  disabled={!musicInfo.downloadAvailable || loadingDownload || loadingInfo || !desktopBackendReady}
                 >
                   {loadingDownload ? <><span className="button-spinner" /> PREPARING</> : <><span aria-hidden="true">↓</span> DOWNLOAD ORIGINAL</>}
                 </button>
@@ -767,7 +939,7 @@ const Downloader = () => {
                     </div>
                   </>
                 )}
-                <button className="neon-button neon-button--download" type="submit" disabled={loadingDownload || loadingInfo || (preferences.outputType !== 'audio' && !resolution)}>
+                <button className="neon-button neon-button--download" type="submit" disabled={loadingDownload || loadingInfo || !desktopBackendReady || (preferences.outputType !== 'audio' && !resolution)}>
                   {loadingDownload ? <><span className="button-spinner" /> PREPARING</> : <><span aria-hidden="true">↓</span> DOWNLOAD {preferences.outputType === 'audio' ? 'AUDIO' : 'VIDEO'}</>}
                 </button>
               </div>
@@ -829,7 +1001,7 @@ const Downloader = () => {
             <button type="button" className="neon-button neon-button--primary" onClick={() => { addQueueUrls(queueInput); setQueueInput(''); }} disabled={!queueInput.trim()}>ADD TO QUEUE</button>
           </div>
           <div className="queue-actions">
-            <button type="button" className="neon-button neon-button--download" onClick={processQueue} disabled={queueRunning || !queue.some(item => item.status === 'queued')}> {queueRunning ? 'QUEUE RUNNING' : 'START QUEUE'} </button>
+            <button type="button" className="neon-button neon-button--download" onClick={processQueue} disabled={queueRunning || !desktopBackendReady || !queue.some(item => item.status === 'queued')}> {queueRunning ? 'QUEUE RUNNING' : 'START QUEUE'} </button>
             <button type="button" className="text-button" onClick={cancelActiveDownload} disabled={!queueRunning}>CANCEL CURRENT</button>
             <button type="button" className="text-button" onClick={() => updateQueue(current => current.filter(item => item.status !== 'completed'))}>CLEAR COMPLETED</button>
           </div>
@@ -851,7 +1023,7 @@ const Downloader = () => {
                   {item.error && <small className="queue-error">{item.error}</small>}
                 </div>
                 <div className="queue-item-actions">
-                  {['failed', 'cancelled'].includes(item.status) && <button type="button" className="text-button" onClick={() => retryQueueItem(item.id)}>RETRY</button>}
+                  {['failed', 'cancelled'].includes(item.status) && <button type="button" className="text-button" disabled={!desktopBackendReady} onClick={() => retryQueueItem(item.id)}>RETRY</button>}
                   {item.status !== 'downloading' && <button type="button" className="text-button" onClick={() => removeQueueItem(item.id)}>REMOVE</button>}
                 </div>
               </div>
@@ -876,6 +1048,40 @@ const Downloader = () => {
             </div>
           ) : <p className="workspace-empty">Completed queue items handed to the browser appear here. This history does not scan or verify files in your Downloads folder.</p>}
           {history.length > 0 && <button type="button" className="text-button" onClick={() => setHistory([])}>CLEAR HISTORY</button>}
+
+          {isDesktop && (
+            <section className="desktop-library" aria-label="Saved files on this computer">
+              <div className="workspace-heading">
+                <div><span className="panel-kicker">NATIVE FILE LIBRARY</span><h3>Saved on this computer</h3></div>
+                <button type="button" className="text-button" onClick={refreshDesktopLibrary}>REFRESH</button>
+              </div>
+              {desktopLibrary.length ? (
+                <div className="history-list">
+                  {desktopLibrary.map(item => (
+                    <div className="history-item" key={item.id}>
+                      <div>
+                        <strong>{item.filename}</strong>
+                        <small>{formatBytes(item.size)} · {new Date(item.savedAt).toLocaleString()}{item.exists === false ? ' · FILE NOT FOUND' : ''}</small>
+                      </div>
+                      <button
+                        type="button"
+                        className="text-button"
+                        disabled={item.exists === false}
+                        onClick={async () => {
+                          try {
+                            await window.sonicDesktop.showSavedDownload(item.id);
+                          } catch (error) {
+                            setVariant('warning');
+                            setMessage(error && error.message ? error.message : 'Could not show that saved file.');
+                          }
+                        }}
+                      >SHOW IN FOLDER</button>
+                    </div>
+                  ))}
+                </div>
+              ) : <p className="workspace-empty">Files saved through the desktop app will appear here. The web app cannot read your computer's Downloads folder.</p>}
+            </section>
+          )}
         </section>
 
         <details className="workspace-panel settings-panel">
@@ -920,8 +1126,8 @@ const Downloader = () => {
               ENABLE DESKTOP NOTIFICATIONS
             </label>
           </div>
-          <p className="workspace-note">Output preferences apply to direct video downloads and the queue. Audio extraction and subtitle embedding require FFmpeg to be installed alongside yt-dlp. Subtitle choices come from the most recently scanned video; automatic captions may be included. Preferences, recent history, and the queue are saved in this browser. History records files handed to the browser, not verified files. A future desktop build can provide a native save dialog through the isolated desktop download bridge.</p>
-          <a className="text-button desktop-roadmap-link" href="https://github.com/KRISHBHADWAL/sonic-downloader/tree/master/desktop" target="_blank" rel="noreferrer">DESKTOP PACKAGING NOTES ↗</a>
+          <p className="workspace-note">Output preferences apply to direct video downloads and the queue. Audio extraction and subtitle embedding require FFmpeg to be installed alongside yt-dlp. Subtitle choices come from the current video for direct downloads and from each queue item's own metadata. Preferences, queue state and browser hand-off history are saved locally. In the desktop app, the native library lists files saved through its save dialog; it does not scan other folders.</p>
+          <a className="text-button desktop-roadmap-link" href="https://github.com/KRISHBHADWAL/sonic-downloader/tree/master/desktop" target="_blank" rel="noreferrer">DESKTOP SETUP & PACKAGING NOTES ↗</a>
         </details>
 
         <div className="trust-row">

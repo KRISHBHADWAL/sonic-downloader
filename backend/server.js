@@ -1,12 +1,18 @@
 const express = require('express');
 const { spawn } = require('child_process');
-const { randomUUID } = require('crypto');
+const { randomUUID, timingSafeEqual } = require('crypto');
 const cors = require('cors');
 const fs = require('fs');
 const path = require('path');
 
 const app = express();
-const PORT = Number(process.env.PORT) || 4000;
+function getConfiguredPort(value) {
+  if (value === undefined || value === null || String(value).trim() === '') return 4000;
+  const parsed = Number(value);
+  return Number.isInteger(parsed) && parsed >= 0 && parsed <= 65535 ? parsed : 4000;
+}
+
+const PORT = getConfiguredPort(process.env.PORT);
 const HOST = process.env.HOST || '127.0.0.1';
 const PYTHON = process.env.PYTHON_COMMAND || (process.platform === 'win32' ? 'py' : 'python3');
 const DOWNLOAD_DIR = path.resolve(process.env.DOWNLOAD_DIR || path.join(__dirname, 'downloads'));
@@ -30,11 +36,33 @@ const ALLOWED_HOSTS = (process.env.ALLOWED_VIDEO_HOSTS ||
   'youtube.com,www.youtube.com,youtu.be,m.youtube.com,music.youtube.com,instagram.com,www.instagram.com,m.instagram.com,snapchat.com,www.snapchat.com,story.snapchat.com')
   .split(',').map(host => host.trim().toLowerCase()).filter(Boolean);
 const SOUNDCLOUD_HOSTS = new Set(['soundcloud.com', 'www.soundcloud.com', 'm.soundcloud.com']);
+const API_TOKEN = process.env.SONIC_API_TOKEN || '';
+
+function getYtDlpJsRuntimeArgs(runtime = process.env.SONIC_YTDLP_JS_RUNTIME) {
+  return runtime === 'deno' || runtime === 'node'
+    ? ['--js-runtimes', runtime]
+    : [];
+}
+
+function createApiTokenMiddleware(token) {
+  const expected = Buffer.from(typeof token === 'string' ? token : '');
+  if (!expected.length) return (_req, _res, next) => next();
+
+  return (req, res, next) => {
+    const suppliedValue = req.get('x-sonic-api-token');
+    const supplied = Buffer.from(typeof suppliedValue === 'string' ? suppliedValue : '');
+    if (supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) {
+      return res.status(401).json({ error: 'This local API request is not authorised.' });
+    }
+    return next();
+  };
+}
 
 app.disable('x-powered-by');
+app.use(cors({ origin: process.env.CORS_ORIGIN || 'http://127.0.0.1:5173' }));
+app.use(createApiTokenMiddleware(API_TOKEN));
 app.use(express.json({ limit: '16kb' }));
 app.use(express.urlencoded({ extended: false, limit: '16kb' }));
-app.use(cors({ origin: process.env.CORS_ORIGIN || 'http://127.0.0.1:5173' }));
 
 function validateVideoUrl(value) {
   if (typeof value !== 'string' || value.length > MAX_URL_LENGTH) return { error: 'Enter a valid video URL.' };
@@ -345,7 +373,8 @@ function startDownloadCleanup() {
 
 function runYtDlp(args, res, onSuccess, options = {}) {
   fs.mkdirSync(DOWNLOAD_DIR, { recursive: true });
-  const child = spawn(PYTHON, ['-m', 'yt_dlp', ...args], {
+  const jsRuntimeArgs = getYtDlpJsRuntimeArgs();
+  const child = spawn(PYTHON, ['-m', 'yt_dlp', ...jsRuntimeArgs, ...args], {
     cwd: DOWNLOAD_DIR,
     shell: false,
     windowsHide: true,
@@ -693,4 +722,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { app, validateVideoUrl, validateSoundCloudUrl, validateSoundCloudPlaylistUrl, validatePlaylistUrl, normalizePlaylistEntries, validateVideoDownloadOptions, isSoundCloudOriginalDownloadAvailable, buildFormat, parseYtDlpProgress, resolveDownloadFile, createDownloadTicket, cleanupExpiredDownloads, beginDownloadTransfer };
+module.exports = { app, getConfiguredPort, startDownloadCleanup, getYtDlpJsRuntimeArgs, createApiTokenMiddleware, validateVideoUrl, validateSoundCloudUrl, validateSoundCloudPlaylistUrl, validatePlaylistUrl, normalizePlaylistEntries, validateVideoDownloadOptions, isSoundCloudOriginalDownloadAvailable, buildFormat, parseYtDlpProgress, resolveDownloadFile, createDownloadTicket, cleanupExpiredDownloads, beginDownloadTransfer };

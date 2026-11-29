@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <strong>A local-first media workspace with video, SoundCloud originals, playlist import, batch queues, and a browser-based library.</strong>
+  <strong>A local-first media workspace with video, SoundCloud originals, playlist import, batch queues, with a native desktop file library and browser download support.</strong>
   <br />
   Switch modes, inspect media, and follow the download pipeline in a neon-lit interface.
 </p>
@@ -43,7 +43,7 @@
 - **VIDEO** — inspect available formats, choose a resolution and frame rate, and download supported videos.
 - **MUSIC** — inspect individual SoundCloud tracks and download the original audio file only when SoundCloud makes that file available.
 
-Both modes share the same neon interface, live preparation progress, secure file-delivery flow, and local Express backend.
+The same React interface is available as a browser app and as a native Electron desktop app. Both modes share live preparation progress, the sequential queue, playlist imports, and the local Express backend.
 
 ## 🎛️ Modes & features
 
@@ -61,12 +61,13 @@ Both modes share the same neon interface, live preparation progress, secure file
 | **Video/audio output** | Download a selected video container or extract audio as MP3, M4A, or Opus. Audio extraction requires FFmpeg. |
 | **Subtitle embedding** | Select available manual or automatic caption languages and embed them into video output with FFmpeg. |
 | **Live progress** | Streams yt-dlp preparation progress to the animated progress bar using Server-Sent Events. |
-| **Native file delivery** | Same-origin checked downloads use the browser by default; an optional isolated desktop bridge is ready for a future native wrapper. |
+| **Browser and desktop delivery** | The web app hands files to the browser. The Electron app provides a native Save As dialog, native notifications, and a local library of files saved through the app. |
 | **Queue and batch input** | Add multiple URLs, process them one at a time, cancel the current item, retry failures, and remove completed items. |
 | **Playlist import** | Import YouTube playlists and SoundCloud sets (up to 200 items), select individual entries, and queue them for separate validation and download. |
-| **Local history** | Keep the last 100 direct and queued download hand-offs in browser storage and queue a previous URL again. |
-| **Preferences and notifications** | Persist a default queue video quality and opt in to browser desktop notifications. |
+| **Local history** | Keep the last 100 direct and queued download hand-offs in browser storage and queue a previous URL again. Desktop saves are also listed in a native local library. |
+| **Preferences and notifications** | Persist a default queue video quality and opt in to browser notifications or native desktop notifications in Electron. |
 | **Cyberpunk UI** | Dark interface, neon cyan and violet accents, pink SoundCloud mode, animated status details, and responsive layouts. |
+| **Two interfaces** | Run the same React experience in a browser or as an Electron desktop app for Windows, macOS, and Linux. |
 | **Local-first execution** | The React interface and Express API run on your machine. |
 
 ### SoundCloud download rules
@@ -98,7 +99,9 @@ flowchart TD
     H --> I["POST /music-download — exact download format"]
     F --> J["Validate output file and create one-use ticket"]
     I --> J
-    J --> K["Browser downloads the file"]
+    J --> K{"Browser or desktop?"}
+    K -->|Web| L["Browser downloads the file"]
+    K -->|Desktop| M["Native Save As dialog"]
     F -. "Live progress events" .-> B
     I -. "Live progress events" .-> B
 ```
@@ -131,10 +134,14 @@ The progress bar reflects backend media preparation. Browser-native download pro
 ### Prerequisites
 
 - **Node.js 22.12 or newer**
-- **Python 3.9 or newer**
+- **Python 3.11 or newer**
 - **pip**
+- **Deno 2.3 or newer** (recommended for YouTube JavaScript challenge support; Node.js 22 or newer is also supported)
 - Internet access for supported media sources
 - **FFmpeg** (optional for basic downloads; required for audio conversion, video remuxing, and subtitle embedding)
+- **Electron desktop app:** the desktop shell downloads its pinned Electron runtime on first launch/build
+
+The `yt-dlp[default]` package includes yt-dlp's EJS challenge scripts. Full YouTube support also requires Deno 2.3+ (recommended) or Node.js 22+ on PATH. The desktop app checks these at startup; YouTube support may be limited when they are missing.
 
 ### 1. Start the frontend
 
@@ -154,7 +161,7 @@ Open a second terminal:
 ```bash
 cd backend
 npm ci
-python3 -m pip install --upgrade yt-dlp
+python3 -m pip install --upgrade "yt-dlp[default]"
 cp .env.example .env
 npm start
 ```
@@ -173,7 +180,7 @@ For the backend:
 ```powershell
 cd backend
 npm ci
-py -m pip install --upgrade yt-dlp
+py -m pip install --upgrade "yt-dlp[default]"
 Copy-Item .env.example .env
 ```
 
@@ -190,6 +197,35 @@ npm start
 ```
 
 </details>
+
+## 🖥️ Desktop application
+
+The desktop app uses the same frontend and backend as the browser version, with native save dialogs and a small local file library.
+
+Install the root and backend dependencies and the media engine:
+
+```bash
+npm ci
+npm ci --prefix backend
+python3 -m pip install --upgrade "yt-dlp[default]"
+```
+
+On Windows, use `py -m pip install --upgrade "yt-dlp[default]"`.
+
+Run the desktop app:
+
+```bash
+npm run desktop
+```
+
+Package an installer for the current operating system, or an unpacked app for testing:
+
+```bash
+npm run desktop:pack
+npm run desktop:pack:dir
+```
+
+Windows builds use NSIS, macOS builds use DMG, and Linux builds use AppImage. See [desktop/README.md](desktop/README.md) for setup, signing, the native file library, and security details.
 
 ## ⚙️ Configuration
 
@@ -208,7 +244,8 @@ The defaults are suitable for local development.
 | `PORT` | `4000` | API port |
 | `HOST` | `127.0.0.1` | Bind address |
 | `CORS_ORIGIN` | `http://127.0.0.1:5173` | Exact allowed frontend origin |
-| `PYTHON_COMMAND` | `python3` (or `py` on Windows) | Python executable used to launch yt-dlp |
+| `PYTHON_COMMAND` | `python3` (or `py` on Windows) | Python 3.11+ executable used to launch yt-dlp |
+| `SONIC_YTDLP_JS_RUNTIME` | Automatic yt-dlp default | Optional `node` or `deno` selection for YouTube challenge solving |
 | `DOWNLOAD_DIR` | `./downloads` | Backend download storage directory |
 | `YTDLP_TIMEOUT_MS` | `600000` | Maximum media operation duration |
 | `ALLOWED_VIDEO_HOSTS` | See `backend/.env.example` | Comma-separated video source-host allowlist |
@@ -290,15 +327,16 @@ Both download endpoints return an event stream. The queue runs one item at a tim
 | `complete` | Temporary `downloadUrl`, filename, and ticket expiry |
 | `failure` | Safe error message explaining why preparation failed |
 
-The frontend checks that the returned download URL resolves to the configured API origin before opening it. A future desktop host can provide the optional `window.sonicDesktop.download({ url, filename })` bridge; otherwise standard browser download behavior is used.
+The frontend checks that the returned download URL resolves to the configured API origin before opening it. In the desktop app, the isolated preload bridge hands the one-use ticket to the native Save As handler; in a browser, a normal download link is used.
 
 ## 🧪 Development & tests
 
-Run frontend tests and the production build from the repository root:
+Run frontend component tests, native desktop security/runtime tests, the production build, and desktop packaging-input checks from the repository root:
 
 ```bash
 npm test
 npm run build
+npm run desktop:check
 ```
 
 Run backend tests from the `backend/` directory:
@@ -311,13 +349,19 @@ npm test
 |---|---|---|
 | `npm start` | Root | Start the Vite development server |
 | `npm run dev` | Root | Alias for the Vite development server |
-| `npm test` | Root | Run frontend tests once |
+| `npm test` | Root | Run frontend component, desktop security, and runtime-detection tests once |
 | `npm run build` | Root | Create the production build in `dist/` |
 | `npm run preview` | Root | Preview the production build locally |
+| `npm run desktop` | Root | Build the frontend and run the Electron desktop app |
+| `npm run desktop:pack` | Root | Build a host-OS installer |
+| `npm run desktop:pack:dir` | Root | Build an unpacked host-OS app for testing |
+| `npm run desktop:check` | Root | Check desktop sources and relative production assets |
+
+The pull-request CI also builds an unpacked Linux desktop app and uploads it as the `sonic-downloader-linux-unpacked` workflow artifact.
 | `npm start` | `backend/` | Start the Express API |
 | `npm test` | `backend/` | Run backend tests |
 
-GitHub Actions runs the frontend tests, production build, and backend test suite on pull requests and pushes to `master`.
+GitHub Actions runs the frontend tests, desktop security tests, relative-asset packaging checks, production build, and backend test suite on pull requests and pushes to `master`.
 
 ## 🛠️ Troubleshooting
 
@@ -336,6 +380,8 @@ GitHub Actions runs the frontend tests, production build, and backend test suite
 - SoundCloud music mode selects only the original `download` format. It must not be changed to fall back to regular streaming or HLS formats.
 - Output paths are resolved and checked to ensure the delivered file is a regular file inside the configured download directory.
 - Download tickets are random, single-use, expire after **10 minutes**, and do not reveal filesystem paths.
+- The Electron renderer uses the local `sonic://app` origin with context isolation, renderer sandboxing, Node integration disabled, and a restrictive Content Security Policy. It never loads remote pages into the privileged window.
+- The desktop preload exposes only the operations needed by the UI. The native download handler validates the sender, loopback API origin, and UUID ticket path before saving a file. It does not expose arbitrary paths or shell commands.
 - The optional SoundCloud cookie file is a local secret. Keep it outside version control and do not expose the backend publicly while it is configured.
 - Tickets are held in memory and are intended for a single backend instance. Restarting the API invalidates outstanding tickets.
 - Downloaded files are retained for 7 days by default. The backend cleans old regular files from the download directory at startup and hourly; set `DOWNLOAD_RETENTION_HOURS` to change the window or `0` to disable automatic cleanup.
@@ -350,6 +396,14 @@ sonic-downloader/
 ├── assets/
 │   └── sonic-banner.gif
 ├── desktop/
+│   ├── main.cjs
+│   ├── runtime.cjs
+│   ├── runtime.test.cjs
+│   ├── preload.cjs
+│   ├── security.cjs
+│   ├── security.test.cjs
+│   ├── electron-builder.yml
+│   ├── check-build.cjs
 │   └── README.md
 ├── src/
 │   ├── downloads/
