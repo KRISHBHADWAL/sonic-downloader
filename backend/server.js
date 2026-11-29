@@ -15,7 +15,7 @@ const MAX_OUTPUT = 2 * 1024 * 1024;
 const TIMEOUT_MS = Number(process.env.YTDLP_TIMEOUT_MS) || 600000;
 const DOWNLOAD_TICKET_TTL_MS = 10 * 60 * 1000;
 const downloadTickets = new Map();
-const activeDownloadFiles = new Set();
+const activeDownloadFiles = new Map();
 const DEFAULT_DOWNLOAD_RETENTION_HOURS = 168;
 const configuredRetentionHours = process.env.DOWNLOAD_RETENTION_HOURS === undefined
   ? DEFAULT_DOWNLOAD_RETENTION_HOURS
@@ -148,8 +148,17 @@ function createDownloadTicket(filePath) {
 
 function beginDownloadTransfer(filePath) {
   const resolvedPath = path.resolve(filePath);
-  activeDownloadFiles.add(resolvedPath);
-  return () => activeDownloadFiles.delete(resolvedPath);
+  activeDownloadFiles.set(resolvedPath, (activeDownloadFiles.get(resolvedPath) || 0) + 1);
+
+  let finished = false;
+  return () => {
+    if (finished) return;
+    finished = true;
+
+    const activeCount = activeDownloadFiles.get(resolvedPath) || 0;
+    if (activeCount <= 1) activeDownloadFiles.delete(resolvedPath);
+    else activeDownloadFiles.set(resolvedPath, activeCount - 1);
+  };
 }
 
 /**
@@ -174,7 +183,7 @@ function cleanupExpiredDownloads(baseDir = DOWNLOAD_DIR, maxAgeMs = DOWNLOAD_RET
   const cutoff = Date.now() - maxAgeMs;
   const activeFiles = new Set([
     ...Array.from(downloadTickets.values(), ticket => path.resolve(ticket.filePath)),
-    ...activeDownloadFiles
+    ...activeDownloadFiles.keys()
   ]);
   let removed = 0;
 
