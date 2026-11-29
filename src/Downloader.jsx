@@ -1125,7 +1125,7 @@ const Downloader = () => {
               </div>
             )) : <p className="workspace-empty">Your queue is empty. Add URLs above or import a playlist.</p>}
           </div>
-          <p className="workspace-note">Queue jobs run one at a time. Completed files are handed to your browser's download manager; browser download preferences control the save location.</p>
+          <p className="workspace-note">Queue jobs run one at a time. In the desktop app, each item opens a native save dialog and successful saves appear in the local file library. In the web app, the browser download manager controls the save location.</p>
         </section>
 
         <section className="workspace-panel" aria-label="Download history">
