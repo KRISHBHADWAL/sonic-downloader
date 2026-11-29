@@ -76,7 +76,7 @@ test('validates persisted saved-download records and rejects NUL-containing path
 
   assert.equal(isValidSavedDownloadEntry(valid), true);
   assert.equal(isValidSavedDownloadEntry({ ...valid, filePath: 'relative/clip.mp4' }), false);
-  assert.equal(isValidSavedDownloadEntry({ ...valid, filePath: path.join(path.sep, 'tmp', 'clip.mp4\\0hidden') }), false);
+  assert.equal(isValidSavedDownloadEntry({ ...valid, filePath: path.join(path.sep, 'tmp', 'clip.mp4\0hidden') }), false);
   assert.equal(isValidSavedDownloadEntry({ ...valid, filePath: null }), false);
   assert.equal(isValidSavedDownloadEntry(null), false);
 });
