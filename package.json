@@ -25,11 +25,11 @@
     "dev": "vite --host 127.0.0.1",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "vitest run src && node --test desktop/security.test.cjs desktop/runtime.test.cjs",
+    "test": "vitest run src && node --test desktop/security.test.cjs desktop/runtime.test.cjs desktop/process.test.cjs",
     "desktop": "npm run build && npx --yes electron@45.5.0 .",
     "desktop:pack": "npm run build && npx --yes electron-builder@26.18.1 --config desktop/electron-builder.yml",
     "desktop:pack:dir": "npm run build && npx --yes electron-builder@26.18.1 --config desktop/electron-builder.yml --dir && node desktop/check-package.cjs",
-    "desktop:check": "node --check desktop/main.cjs && node --check desktop/preload.cjs && node --check desktop/security.cjs && node --check desktop/runtime.cjs && node desktop/check-build.cjs"
+    "desktop:check": "node --check desktop/main.cjs && node --check desktop/preload.cjs && node --check desktop/security.cjs && node --check desktop/runtime.cjs && node --check desktop/process.cjs && node desktop/check-build.cjs"
   },
   "overrides": {
     "nanoid": "^3.3.20"

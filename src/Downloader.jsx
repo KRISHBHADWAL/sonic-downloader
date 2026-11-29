@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import axios from 'axios';
 import { deliverDownload } from './platform/download.js';
-import { DEFAULT_PREFERENCES, STORAGE_KEYS, chooseVideoFormat, createQueueItems, parseUrlList, readStorage, writeStorage } from './downloads/workspace.js';
+import { DEFAULT_PREFERENCES, MAX_QUEUE_ITEMS, STORAGE_KEYS, chooseVideoFormat, createQueueItems, normalizePreferences, parseUrlList, readStorage, writeStorage } from './downloads/workspace.js';
 import './Downloader.css';
 
 function getDesktopBridge() {
@@ -153,6 +153,8 @@ const Downloader = () => {
     const stored = readStorage(STORAGE_KEYS.queue, []);
     return Array.isArray(stored) ? stored
       .filter(item => item && typeof item.id === 'string' && typeof item.url === 'string' && ['video', 'music'].includes(item.mode))
+      .filter(item => ['queued', 'downloading', 'failed', 'cancelled', 'completed'].includes(item.status))
+      .slice(0, MAX_QUEUE_ITEMS)
       .map(item => item.status === 'downloading'
         ? { ...item, status: 'queued', error: 'Previous session ended before this item completed.' }
         : item) : [];
@@ -163,17 +165,21 @@ const Downloader = () => {
       item && typeof item.id === 'string' && typeof item.url === 'string' && typeof item.downloadedAt === 'string'
     ) : [];
   });
-  const [preferences, setPreferences] = useState(() => ({
-    ...DEFAULT_PREFERENCES,
-    ...(readStorage(STORAGE_KEYS.preferences, {}) || {})
-  }));
+  const [preferences, setPreferences] = useState(() =>
+    normalizePreferences(readStorage(STORAGE_KEYS.preferences, DEFAULT_PREFERENCES))
+  );
   const [queueRunning, setQueueRunning] = useState(false);
   const [loadingPlaylist, setLoadingPlaylist] = useState(false);
   const [playlistInfo, setPlaylistInfo] = useState(null);
   const [playlistSelected, setPlaylistSelected] = useState([]);
   const queueRef = useRef(queue);
   const queueRunningRef = useRef(false);
+  const queueStopRequestedRef = useRef(false);
+  const componentMountedRef = useRef(true);
   const activeControllerRef = useRef(null);
+  const directDownloadControllerRef = useRef(null);
+  const infoControllerRef = useRef(null);
+  const playlistControllerRef = useRef(null);
 
   const refreshDesktopLibrary = async () => {
     const bridge = typeof window !== 'undefined' ? window.sonicDesktop : null;
@@ -201,7 +207,16 @@ const Downloader = () => {
   };
 
   useEffect(() => {
+    componentMountedRef.current = true;
     refreshDesktopLibrary();
+    return () => {
+      componentMountedRef.current = false;
+      queueStopRequestedRef.current = true;
+      activeControllerRef.current?.abort();
+      directDownloadControllerRef.current?.abort();
+      infoControllerRef.current?.abort();
+      playlistControllerRef.current?.abort();
+    };
   }, []);
 
   useEffect(() => {
@@ -264,7 +279,7 @@ const Downloader = () => {
   };
 
   const changeMode = nextMode => {
-    if (mode === nextMode || loadingInfo || loadingDownload) return;
+    if (mode === nextMode || loadingInfo || loadingDownload || loadingPlaylist) return;
     setMode(nextMode);
     setUrl('');
     resetResults();
@@ -276,7 +291,10 @@ const Downloader = () => {
   };
 
   const updateQueue = updater => {
-    setQueue(current => typeof updater === 'function' ? updater(current) : updater);
+    const current = queueRef.current;
+    const next = typeof updater === 'function' ? updater(current) : updater;
+    queueRef.current = next;
+    if (componentMountedRef.current) setQueue(next);
   };
 
   const addQueueUrls = (urls, modeOverride = mode) => {
@@ -286,7 +304,9 @@ const Downloader = () => {
     const details = [];
     if (created.items.length) details.push(created.items.length + ' item(s) added');
     if (created.duplicates) details.push(created.duplicates + ' duplicate(s) skipped');
-    if (parsed.invalid.length) details.push(parsed.invalid.length + ' invalid URL(s) ignored');
+    const invalidCount = parsed.invalid.length + (created.invalid || 0);
+    if (invalidCount) details.push(invalidCount + ' invalid URL(s) ignored');
+    if (created.limitReached) details.push(created.limitReached + ' item(s) skipped because the queue limit is ' + MAX_QUEUE_ITEMS);
     setMessage(details.length ? details.join(' · ') + '.' : 'No new valid URLs were found.');
     setVariant(created.items.length ? 'success' : 'warning');
     return created.items.length;
@@ -331,6 +351,8 @@ const Downloader = () => {
       setMessage('Paste a playlist URL first.');
       return;
     }
+    const controller = new AbortController();
+    playlistControllerRef.current = controller;
     setLoadingPlaylist(true);
     setPlaylistInfo(null);
     setPlaylistSelected([]);
@@ -338,7 +360,7 @@ const Downloader = () => {
       const response = await axios.post(API_BASE_URL + '/playlist-info', {
         url: url.trim(),
         mode
-      }, { timeout: 120000, headers: API_HEADERS });
+      }, { timeout: 120000, headers: API_HEADERS, signal: controller.signal });
       const entries = Array.isArray(response.data && response.data.entries)
         ? response.data.entries.filter(entry => entry && typeof entry.url === 'string')
         : [];
@@ -350,10 +372,13 @@ const Downloader = () => {
       setVariant('success');
       setMessage('Playlist scanned. Select the individual items to add to your queue.');
     } catch (error) {
-      setVariant('danger');
-      setMessage(await errorMessage(error));
+      if (!controller.signal.aborted && componentMountedRef.current) {
+        setVariant('danger');
+        setMessage(await errorMessage(error));
+      }
     } finally {
-      setLoadingPlaylist(false);
+      if (playlistControllerRef.current === controller) playlistControllerRef.current = null;
+      if (componentMountedRef.current) setLoadingPlaylist(false);
     }
   };
 
@@ -367,7 +392,8 @@ const Downloader = () => {
   };
 
   const processQueue = async () => {
-    if (queueRunningRef.current) return;
+    if (queueRunningRef.current || !componentMountedRef.current || !desktopBackendReady) return;
+    queueStopRequestedRef.current = false;
     queueRunningRef.current = true;
     setQueueRunning(true);
     let completedCount = 0;
@@ -375,7 +401,7 @@ const Downloader = () => {
     let libraryWarningCount = 0;
 
     try {
-      while (true) {
+      while (componentMountedRef.current && !queueStopRequestedRef.current) {
         const next = queueRef.current.find(item => item && item.status === 'queued');
         if (!next) break;
 
@@ -444,6 +470,7 @@ const Downloader = () => {
             throw new Error('The backend did not return a download link.');
           }
           const delivery = await openDownload(result.downloadUrl, result.filename, API_BASE_URL);
+          if (!componentMountedRef.current || queueStopRequestedRef.current) break;
           if (delivery && delivery.savedDownload) {
             setDesktopLibrary(current => [
               delivery.savedDownload,
@@ -479,12 +506,12 @@ const Downloader = () => {
       }
     } finally {
       queueRunningRef.current = false;
-      setQueueRunning(false);
-      if (libraryWarningCount) {
+      if (componentMountedRef.current) setQueueRunning(false);
+      if (componentMountedRef.current && libraryWarningCount) {
         setVariant('warning');
         setMessage(libraryWarningCount + ' file(s) were saved, but the local desktop library could not be updated. You can still use the saved file at its chosen location.');
       }
-      if (preferences.notifications && (completedCount || failedCount)) {
+      if (componentMountedRef.current && preferences.notifications && (completedCount || failedCount)) {
         const notification = {
           title: 'Sonic Downloader',
           body: completedCount + ' completed · ' + failedCount + ' failed'
@@ -493,7 +520,11 @@ const Downloader = () => {
         if (bridge && typeof bridge.notify === 'function') {
           bridge.notify(notification).catch(() => {});
         } else if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-          new Notification(notification.title, { body: notification.body });
+          try {
+            new Notification(notification.title, { body: notification.body });
+          } catch {
+            // Notifications must not interrupt queue cleanup.
+          }
         }
       }
     }
@@ -509,7 +540,7 @@ const Downloader = () => {
         ? { ...item, status: 'queued', error: '' }
         : item
     ));
-    window.setTimeout(() => processQueue(), 0);
+    processQueue();
   };
 
   const removeQueueItem = itemId => {
@@ -553,6 +584,8 @@ const Downloader = () => {
       return;
     }
 
+    const controller = new AbortController();
+    infoControllerRef.current = controller;
     setLoadingInfo(true);
     setFormats([]);
     setSubtitleLanguages([]);
@@ -566,7 +599,7 @@ const Downloader = () => {
 
     try {
       const endpoint = mode === 'music' ? '/music-info' : '/video-info';
-      const response = await axios.post(API_BASE_URL + endpoint, { url: url.trim() }, { timeout: 120000, headers: API_HEADERS });
+      const response = await axios.post(API_BASE_URL + endpoint, { url: url.trim() }, { timeout: 120000, headers: API_HEADERS, signal: controller.signal });
 
       if (mode === 'music') {
         setMusicInfo(response.data);
@@ -605,10 +638,13 @@ const Downloader = () => {
         ? 'Video information loaded. Choose a quality and start the download.'
         : 'Source information loaded. Audio-only extraction is ready.');
     } catch (error) {
-      setVariant('danger');
-      setMessage(await errorMessage(error));
+      if (!controller.signal.aborted && componentMountedRef.current) {
+        setVariant('danger');
+        setMessage(await errorMessage(error));
+      }
     } finally {
-      setLoadingInfo(false);
+      if (infoControllerRef.current === controller) infoControllerRef.current = null;
+      if (componentMountedRef.current) setLoadingInfo(false);
     }
   };
 
@@ -633,6 +669,8 @@ const Downloader = () => {
       return;
     }
 
+    const controller = new AbortController();
+    directDownloadControllerRef.current = controller;
     setLoadingDownload(true);
     setShowProgress(true);
     setDownloadComplete(false);
@@ -666,15 +704,17 @@ const Downloader = () => {
           Accept: 'text/event-stream',
           ...API_HEADERS
         },
-        body: JSON.stringify(payload)
+        body: JSON.stringify(payload),
+        signal: controller.signal
       });
 
       const result = await readDownloadEvents(response, progress => {
+        if (!componentMountedRef.current) return;
         if (Number.isFinite(Number(progress.percent))) {
           setDownloadProgress(Math.round(Math.max(0, Math.min(100, Number(progress.percent)))));
         }
-        if (progress.stage) setDownloadStage(progress.stage);
-      });
+        if (progress.stage && componentMountedRef.current) setDownloadStage(progress.stage);
+      }, controller.signal);
 
       if (!result || typeof result.downloadUrl !== 'string') {
         throw new Error('The backend did not return a download link.');
@@ -762,7 +802,7 @@ const Downloader = () => {
                 role="tab"
                 aria-selected={!isMusic}
                 onClick={() => changeMode('video')}
-                disabled={loadingInfo || loadingDownload}
+                disabled={loadingInfo || loadingDownload || loadingPlaylist}
               >
                 <span className="mode-icon" aria-hidden="true">▶</span>
                 <span><strong>VIDEO</strong><small>YT · INSTA · SNAP</small></span>
@@ -796,7 +836,7 @@ const Downloader = () => {
                 autoComplete="url"
                 required
               />
-              <button className="neon-button neon-button--primary" type="submit" disabled={loadingInfo || loadingDownload || !desktopBackendReady}>
+              <button className="neon-button neon-button--primary" type="submit" disabled={loadingInfo || loadingDownload || loadingPlaylist || !desktopBackendReady}>
                 {loadingInfo ? <><span className="button-spinner" /> SCANNING</> : isMusic ? 'SCAN TRACK ↗' : 'ANALYSE LINK ↗'}
               </button>
             </div>

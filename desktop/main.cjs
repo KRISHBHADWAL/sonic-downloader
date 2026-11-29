@@ -18,6 +18,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { pipeline } = require('node:stream/promises');
 const { Readable } = require('node:stream');
+const { executeFile } = require('./process.cjs');
 const {
   validateNativeDownloadRequest,
   validateExternalUrl,
@@ -177,7 +178,7 @@ async function startBackend() {
 async function checkMediaRuntime() {
   runtimeStatus = await detectMediaRuntime({
     pythonCommand: process.env.PYTHON_COMMAND || (process.platform === 'win32' ? 'py' : 'python3'),
-    execute: (command, args) => execFileAsync(command, args, {
+    execute: (command, args) => executeFile(command, args, {
       timeout: 8000,
       windowsHide: true,
       maxBuffer: 1024 * 1024
