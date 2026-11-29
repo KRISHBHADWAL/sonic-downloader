@@ -3,7 +3,49 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { validateVideoUrl, validateSoundCloudUrl, validateSoundCloudPlaylistUrl, validatePlaylistUrl, normalizePlaylistEntries, validateVideoDownloadOptions, isSoundCloudOriginalDownloadAvailable, buildFormat, parseYtDlpProgress, resolveDownloadFile, createDownloadTicket, cleanupExpiredDownloads, beginDownloadTransfer } = require('./server');
+const { app, getConfiguredPort, getYtDlpJsRuntimeArgs, createApiTokenMiddleware, validateVideoUrl, validateSoundCloudUrl, validateSoundCloudPlaylistUrl, validatePlaylistUrl, normalizePlaylistEntries, validateVideoDownloadOptions, isSoundCloudOriginalDownloadAvailable, buildFormat, parseYtDlpProgress, resolveDownloadFile, createDownloadTicket, cleanupExpiredDownloads, beginDownloadTransfer } = require('./server');
+
+test('only enables the explicitly supported yt-dlp JavaScript runtimes', () => {
+  assert.deepEqual(getYtDlpJsRuntimeArgs('deno'), ['--js-runtimes', 'deno']);
+  assert.deepEqual(getYtDlpJsRuntimeArgs('node'), ['--js-runtimes', 'node']);
+  assert.deepEqual(getYtDlpJsRuntimeArgs(''), []);
+  assert.deepEqual(getYtDlpJsRuntimeArgs('node --exec'), []);
+});
+
+test('creates an optional constant-time API token gate for the embedded desktop server', () => {
+  let allowed = false;
+  const next = () => { allowed = true; };
+  const responses = [];
+  const response = {
+    status(code) { this.statusCode = code; return this; },
+    json(payload) { responses.push({ status: this.statusCode, payload }); return this; }
+  };
+
+  createApiTokenMiddleware('desktop-secret')({
+    get: header => header === 'x-sonic-api-token' ? 'desktop-secret' : undefined
+  }, response, next);
+  assert.equal(allowed, true);
+
+  allowed = false;
+  createApiTokenMiddleware('desktop-secret')({
+    get: () => 'wrong-secret'
+  }, response, next);
+  assert.equal(allowed, false);
+  assert.equal(responses[0].status, 401);
+
+  createApiTokenMiddleware('')({ get: () => undefined }, response, next);
+  assert.equal(allowed, true);
+});
+
+test('accepts ephemeral port 0 for embedded desktop servers and validates configured ports', () => {
+  assert.equal(getConfiguredPort(undefined), 4000);
+  assert.equal(getConfiguredPort(''), 4000);
+  assert.equal(getConfiguredPort('4001'), 4001);
+  assert.equal(getConfiguredPort('0'), 0);
+  assert.equal(getConfiguredPort('-1'), 4000);
+  assert.equal(getConfiguredPort('65536'), 4000);
+  assert.equal(getConfiguredPort('not-a-port'), 4000);
+});
 
 test('accepts supported HTTPS video URLs', () => {
   const result = validateVideoUrl('https://www.youtube.com/watch?v=abc123');

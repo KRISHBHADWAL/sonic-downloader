@@ -39,6 +39,7 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.clearAllMocks();
   localStorage.clear();
+  delete window.sonicDesktop;
 });
 
 describe('video download journey', () => {
@@ -289,6 +290,150 @@ describe('download workspace', () => {
       })
     );
     await waitFor(() => expect(openedUrls).toEqual(['http://127.0.0.1:4000/download/subtitle-ticket']));
+  });
+
+
+  it('uses the native clipboard bridge for desktop paste actions', async () => {
+    const readClipboard = vi.fn().mockResolvedValue('https://www.youtube.com/watch?v=clipboard123');
+    const getApiConfig = vi.fn().mockResolvedValue({
+      apiBaseUrl: 'http://127.0.0.1:4000',
+      apiToken: 'test-desktop-token'
+    });
+    window.sonicDesktop = {
+      isDesktop: true,
+      apiBaseUrl: 'http://127.0.0.1:4000',
+      getApiConfig,
+      readClipboard,
+      runtime: { ready: true, version: '2026.11.1', pythonVersion: '3.12.1', youtubeReady: true },
+      listSavedDownloads: vi.fn().mockResolvedValue([])
+    };
+
+    render(<Downloader />);
+    await waitFor(() => expect(getApiConfig).toHaveBeenCalledOnce());
+    fireEvent.click(screen.getByRole('button', { name: /paste clipboard/i }));
+    await waitFor(() => expect(screen.getByLabelText(/paste multiple url/i))
+      .toHaveValue('https://www.youtube.com/watch?v=clipboard123'));
+    expect(readClipboard).toHaveBeenCalledOnce();
+  });
+
+  it('uses the native desktop save dialog and shows the saved file in the local library', async () => {
+    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    const savedDownload = {
+      id: 'saved-native-1',
+      filename: 'desktop-demo.mp4',
+      savedAt: '2026-11-29T00:00:00.000Z',
+      size: 1048576,
+      exists: true
+    };
+    const desktopDownload = vi.fn().mockResolvedValue({ cancelled: false, savedDownload });
+    const showSavedDownload = vi.fn().mockResolvedValue(true);
+    const getApiConfig = vi.fn().mockResolvedValue({
+      apiBaseUrl: 'http://127.0.0.1:4000',
+      apiToken: 'test-desktop-token'
+    });
+    window.sonicDesktop = {
+      isDesktop: true,
+      apiBaseUrl: 'http://127.0.0.1:4000',
+      getApiConfig,
+      runtime: { ready: true, version: '2026.11.1', message: '' },
+      download: desktopDownload,
+      listSavedDownloads: vi.fn().mockResolvedValue([]),
+      showSavedDownload,
+      notify: vi.fn().mockResolvedValue(true)
+    };
+
+    axios.post.mockResolvedValueOnce({
+      data: { title: 'Desktop demo', formats: [{ height: 1080, fps: 30 }] }
+    });
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(eventStreamResponse([
+      'event: complete\ndata: {"downloadUrl":"/download/native-ticket","filename":"desktop-demo.mp4","expiresInSeconds":600}'
+    ])));
+
+    render(<Downloader />);
+    await waitFor(() => expect(getApiConfig).toHaveBeenCalledOnce());
+    fireEvent.change(screen.getByLabelText('VIDEO SOURCE URL'), {
+      target: { value: 'https://www.youtube.com/watch?v=desktop123' }
+    });
+    fireEvent.click(screen.getByRole('button', { name: /analyse link/i }));
+    expect(await screen.findByText('Desktop demo')).toBeInTheDocument();
+    await waitFor(() => expect(getApiConfig).toHaveBeenCalledOnce());
+    fireEvent.click(screen.getByRole('button', { name: /download video/i }));
+
+    expect(await screen.findByText(/file was saved to the location you selected/i)).toBeInTheDocument();
+    expect(desktopDownload).toHaveBeenCalledWith({
+      url: 'http://127.0.0.1:4000/download/native-ticket',
+      filename: 'desktop-demo.mp4'
+    });
+    expect(axios.post).toHaveBeenCalledWith(
+      'http://127.0.0.1:4000/video-info',
+      { url: 'https://www.youtube.com/watch?v=desktop123' },
+      expect.objectContaining({
+        headers: expect.objectContaining({ 'X-Sonic-API-Token': 'test-desktop-token' })
+      })
+    );
+    expect(clickSpy).not.toHaveBeenCalled();
+    expect(await screen.findByText('Saved on this computer')).toBeInTheDocument();
+    expect(screen.getAllByText('desktop-demo.mp4').length).toBeGreaterThan(0);
+
+    fireEvent.click(screen.getByRole('button', { name: /show in folder/i }));
+    await waitFor(() => expect(showSavedDownload).toHaveBeenCalledWith('saved-native-1'));
+  });
+
+  it('warns when YouTube EJS or a supported JavaScript runtime is unavailable', async () => {
+    window.sonicDesktop = {
+      isDesktop: true,
+      apiBaseUrl: 'http://127.0.0.1:4000',
+      getApiConfig: vi.fn().mockResolvedValue({
+        apiBaseUrl: 'http://127.0.0.1:4000',
+        apiToken: 'test-desktop-token'
+      }),
+      runtime: {
+        ready: true,
+        version: '2026.10.26',
+        pythonVersion: '3.12.1',
+        youtubeReady: false,
+        youtubeMessage: 'Install Deno 2.3 or newer for full YouTube support.'
+      },
+      listSavedDownloads: vi.fn().mockResolvedValue([])
+    };
+
+    render(<Downloader />);
+    expect(await screen.findByText(/youtube support may be limited/i)).toBeInTheDocument();
+    expect(screen.getByText(/install deno 2.3 or newer/i)).toBeInTheDocument();
+    expect(screen.getByText(/python 3.12.1/i)).toBeInTheDocument();
+  });
+
+  it('shows desktop setup guidance and lets the user re-check the media runtime', async () => {
+    const checkRuntime = vi.fn().mockResolvedValue({
+      ready: true,
+      version: '2026.11.1',
+      pythonVersion: '3.12.1',
+      youtubeReady: true,
+      youtubeMessage: ''
+    });
+    const getApiConfig = vi.fn().mockResolvedValue({
+      apiBaseUrl: 'http://127.0.0.1:4000',
+      apiToken: 'test-desktop-token'
+    });
+    window.sonicDesktop = {
+      isDesktop: true,
+      apiBaseUrl: 'http://127.0.0.1:4000',
+      getApiConfig,
+      runtime: { ready: false, message: 'Install Python and yt-dlp.' },
+      listSavedDownloads: vi.fn().mockResolvedValue([]),
+      checkRuntime
+    };
+
+    render(<Downloader />);
+    await waitFor(() => expect(getApiConfig).toHaveBeenCalledOnce());
+    expect(screen.getByText(/desktop media engine not ready/i)).toBeInTheDocument();
+    expect(screen.getByText(/install python and yt-dlp/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /analyse link/i })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: /check again/i }));
+
+    expect(await screen.findByText(/desktop media engine ready/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /analyse link/i })).toBeEnabled();
+    expect(checkRuntime).toHaveBeenCalledOnce();
   });
 
   it('processes queued video items with the saved default quality and records history', async () => {

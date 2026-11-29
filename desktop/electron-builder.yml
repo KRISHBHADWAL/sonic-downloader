@@ -1,0 +1,36 @@
+appId: com.krishbhadwal.sonicdownloader
+productName: Sonic Downloader
+electronVersion: 45.5.0
+asar: true
+compression: normal
+directories:
+  output: release
+files:
+  - dist/**/*
+  - desktop/**/*
+  - package.json
+  - "!desktop/*.test.cjs"
+  - "!desktop/electron-builder.yml"
+extraResources:
+  - from: backend/server.js
+    to: backend/server.js
+  - from: backend/node_modules
+    to: backend/node_modules
+win:
+  target:
+    - nsis
+  artifactName: Sonic-Downloader-${version}-${arch}-setup.${ext}
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+mac:
+  target:
+    - dmg
+  category: public.app-category.utilities
+  artifactName: Sonic-Downloader-${version}-${arch}.${ext}
+linux:
+  target:
+    - AppImage
+  category: Utility
+  artifactName: Sonic-Downloader-${version}-${arch}.${ext}

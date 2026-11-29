@@ -28,6 +28,7 @@ jobs:
         env:
           CI: true
       - run: npm run build
+      - run: npm run desktop:check
 
   backend:
     timeout-minutes: 15
@@ -43,3 +44,23 @@ jobs:
         working-directory: backend
       - run: npm test
         working-directory: backend
+
+  desktop-package:
+    timeout-minutes: 30
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm ci
+        working-directory: backend
+      - run: npm run desktop:pack:dir
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sonic-downloader-linux-unpacked
+          path: release/linux-unpacked/
+          if-no-files-found: error
+          retention-days: 14
