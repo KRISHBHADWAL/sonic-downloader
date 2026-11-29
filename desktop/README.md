@@ -4,7 +4,7 @@ The repository now includes a working Electron host for the same React interface
 
 ## Requirements
 
-- Node.js 22.12 or newer
+- Node.js 22.22.2 or newer
 - Python 3.11 or newer
 - yt-dlp installed in the Python environment used by Sonic Downloader
 - Deno 2.3 or newer (recommended) or Node.js 22 or newer on PATH for full YouTube JavaScript challenge support
