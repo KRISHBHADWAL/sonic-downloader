@@ -30,6 +30,7 @@ const ALLOWED_HOSTS = (process.env.ALLOWED_VIDEO_HOSTS ||
   'youtube.com,www.youtube.com,youtu.be,m.youtube.com,music.youtube.com,instagram.com,www.instagram.com,m.instagram.com,snapchat.com,www.snapchat.com,story.snapchat.com')
   .split(',').map(host => host.trim().toLowerCase()).filter(Boolean);
 const SOUNDCLOUD_HOSTS = new Set(['soundcloud.com', 'www.soundcloud.com', 'm.soundcloud.com']);
+const YOUTUBE_HOSTS = new Set(['youtube.com', 'www.youtube.com', 'm.youtube.com', 'music.youtube.com', 'youtu.be']);
 
 app.disable('x-powered-by');
 app.use(express.json({ limit: '16kb' }));
@@ -101,8 +102,7 @@ function validatePlaylistUrl(mode, value) {
   const checked = validateVideoUrl(value);
   if (checked.error) return checked;
   const parsed = new URL(checked.url);
-  const youtubeHosts = new Set(['youtube.com', 'www.youtube.com', 'm.youtube.com', 'music.youtube.com']);
-  if (!youtubeHosts.has(parsed.hostname.toLowerCase().replace(/\.$/, '')) ||
+  if (!YOUTUBE_HOSTS.has(parsed.hostname.toLowerCase().replace(/\.$/, '')) ||
       !parsed.searchParams.get('list')) {
     return { error: 'Use a YouTube playlist URL containing a playlist ID.' };
   }
@@ -135,7 +135,13 @@ function normalizePlaylistEntries(info, mode) {
         : mode === 'video'
           ? validateVideoUrl(candidate)
           : { error: 'Unsupported playlist mode.' };
-      if (!checked.error) {
+      const checkedHost = checked.error ? null : new URL(checked.url).hostname.toLowerCase().replace(/\.$/, '');
+      const matchesPlaylistSource = mode === 'music'
+        ? Boolean(checkedHost && SOUNDCLOUD_HOSTS.has(checkedHost))
+        : mode === 'video'
+          ? Boolean(checkedHost && YOUTUBE_HOSTS.has(checkedHost))
+          : false;
+      if (!checked.error && matchesPlaylistSource) {
         mediaUrl = checked.url;
         break;
       }
@@ -693,4 +699,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { app, validateVideoUrl, validateSoundCloudUrl, validateSoundCloudPlaylistUrl, validatePlaylistUrl, normalizePlaylistEntries, validateVideoDownloadOptions, isSoundCloudOriginalDownloadAvailable, buildFormat, parseYtDlpProgress, resolveDownloadFile, createDownloadTicket, cleanupExpiredDownloads, beginDownloadTransfer };
+module.exports = { app, validateVideoUrl, validateSoundCloudUrl, validateSoundCloudPlaylistUrl, validatePlaylistUrl, normalizePlaylistEntries, validateVideoDownloadOptions, isSoundCloudOriginalDownloadAvailable, buildFormat, parseYtDlpProgress, resolveDownloadFile, createDownloadTicket, cleanupExpiredDownloads, startDownloadCleanup, beginDownloadTransfer };

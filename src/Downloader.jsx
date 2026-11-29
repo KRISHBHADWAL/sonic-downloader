@@ -1,10 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import axios from 'axios';
 import { deliverDownload } from './platform/download.js';
-import { DEFAULT_PREFERENCES, STORAGE_KEYS, chooseVideoFormat, createQueueItems, parseUrlList, readStorage, writeStorage } from './downloads/workspace.js';
+import { DEFAULT_PREFERENCES, MAX_QUEUE_ITEMS, STORAGE_KEYS, chooseVideoFormat, createQueueItems, normalizePreferences, parseUrlList, readStorage, writeStorage } from './downloads/workspace.js';
 import './Downloader.css';
 
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:4000';
+const API_BASE_URL = (typeof window !== 'undefined' && window.sonicDesktop && window.sonicDesktop.apiBaseUrl) || import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:4000';
 
 function awaitErrorMessage(error) {
   if (error && error.response && error.response.data && error.response.data.error) return error.response.data.error;
@@ -123,6 +123,8 @@ const Downloader = () => {
     const stored = readStorage(STORAGE_KEYS.queue, []);
     return Array.isArray(stored) ? stored
       .filter(item => item && typeof item.id === 'string' && typeof item.url === 'string' && ['video', 'music'].includes(item.mode))
+      .filter(item => ['queued', 'downloading', 'failed', 'cancelled', 'completed'].includes(item.status))
+      .slice(0, MAX_QUEUE_ITEMS)
       .map(item => item.status === 'downloading'
         ? { ...item, status: 'queued', error: 'Previous session ended before this item completed.' }
         : item) : [];
@@ -135,7 +137,7 @@ const Downloader = () => {
   });
   const [preferences, setPreferences] = useState(() => ({
     ...DEFAULT_PREFERENCES,
-    ...(readStorage(STORAGE_KEYS.preferences, {}) || {})
+    ...normalizePreferences(readStorage(STORAGE_KEYS.preferences, {}))
   }));
   const [queueRunning, setQueueRunning] = useState(false);
   const [loadingPlaylist, setLoadingPlaylist] = useState(false);
@@ -144,6 +146,8 @@ const Downloader = () => {
   const queueRef = useRef(queue);
   const queueRunningRef = useRef(false);
   const activeControllerRef = useRef(null);
+  const playlistControllerRef = useRef(null);
+  const desktopHost = typeof window !== 'undefined' && Boolean(window.sonicDesktop && window.sonicDesktop.platform === 'electron');
 
   useEffect(() => {
     queueRef.current = queue;
@@ -157,6 +161,11 @@ const Downloader = () => {
   useEffect(() => {
     writeStorage(STORAGE_KEYS.preferences, preferences);
   }, [preferences]);
+
+  useEffect(() => () => {
+    if (activeControllerRef.current) activeControllerRef.current.abort();
+    if (playlistControllerRef.current) playlistControllerRef.current.abort();
+  }, []);
 
   const resetResults = () => {
     setFormats([]);
@@ -174,7 +183,7 @@ const Downloader = () => {
   };
 
   const changeMode = nextMode => {
-    if (mode === nextMode || loadingInfo || loadingDownload) return;
+    if (mode === nextMode || loadingInfo || loadingDownload || loadingPlaylist) return;
     setMode(nextMode);
     setUrl('');
     resetResults();
@@ -186,7 +195,10 @@ const Downloader = () => {
   };
 
   const updateQueue = updater => {
-    setQueue(current => typeof updater === 'function' ? updater(current) : updater);
+    const current = queueRef.current;
+    const next = typeof updater === 'function' ? updater(current) : updater;
+    queueRef.current = next;
+    setQueue(next);
   };
 
   const addQueueUrls = (urls, modeOverride = mode) => {
@@ -196,7 +208,9 @@ const Downloader = () => {
     const details = [];
     if (created.items.length) details.push(created.items.length + ' item(s) added');
     if (created.duplicates) details.push(created.duplicates + ' duplicate(s) skipped');
-    if (parsed.invalid.length) details.push(parsed.invalid.length + ' invalid URL(s) ignored');
+    const invalidCount = parsed.invalid.length + (created.invalid || 0);
+    if (invalidCount) details.push(invalidCount + ' invalid URL(s) ignored');
+    if (created.limitReached) details.push(created.limitReached + ' item(s) skipped because the queue limit is ' + MAX_QUEUE_ITEMS);
     setMessage(details.length ? details.join(' · ') + '.' : 'No new valid URLs were found.');
     setVariant(created.items.length ? 'success' : 'warning');
     return created.items.length;
@@ -204,7 +218,9 @@ const Downloader = () => {
 
   const pasteQueue = async () => {
     try {
-      const clipboardText = await navigator.clipboard.readText();
+      const clipboardText = window.sonicDesktop && typeof window.sonicDesktop.readClipboardText === 'function'
+        ? await window.sonicDesktop.readClipboardText()
+        : await navigator.clipboard.readText();
       setQueueInput(current => current ? current + '\n' + clipboardText : clipboardText);
       setVariant('info');
       setMessage('Clipboard content added to the batch input.');
@@ -216,7 +232,9 @@ const Downloader = () => {
 
   const pasteCurrentUrl = async () => {
     try {
-      const clipboardText = (await navigator.clipboard.readText()).trim();
+      const clipboardText = (window.sonicDesktop && typeof window.sonicDesktop.readClipboardText === 'function'
+        ? await window.sonicDesktop.readClipboardText()
+        : await navigator.clipboard.readText()).trim();
       if (clipboardText) updateUrl(clipboardText);
     } catch {
       setVariant('warning');
@@ -230,6 +248,8 @@ const Downloader = () => {
       setMessage('Paste a playlist URL first.');
       return;
     }
+    const controller = new AbortController();
+    playlistControllerRef.current = controller;
     setLoadingPlaylist(true);
     setPlaylistInfo(null);
     setPlaylistSelected([]);
@@ -237,7 +257,7 @@ const Downloader = () => {
       const response = await axios.post(API_BASE_URL + '/playlist-info', {
         url: url.trim(),
         mode
-      }, { timeout: 120000 });
+      }, { timeout: 120000, signal: controller.signal });
       const entries = Array.isArray(response.data && response.data.entries)
         ? response.data.entries.filter(entry => entry && typeof entry.url === 'string')
         : [];
@@ -249,10 +269,15 @@ const Downloader = () => {
       setVariant('success');
       setMessage('Playlist scanned. Select the individual items to add to your queue.');
     } catch (error) {
-      setVariant('danger');
-      setMessage(await errorMessage(error));
+      if (!(controller.signal.aborted || error.name === 'AbortError' || error.code === 'ERR_CANCELED')) {
+        setVariant('danger');
+        setMessage(await errorMessage(error));
+      }
     } finally {
-      setLoadingPlaylist(false);
+      if (playlistControllerRef.current === controller) {
+        playlistControllerRef.current = null;
+        setLoadingPlaylist(false);
+      }
     }
   };
 
@@ -341,7 +366,7 @@ const Downloader = () => {
           if (!result || typeof result.downloadUrl !== 'string') {
             throw new Error('The backend did not return a download link.');
           }
-          await openDownload(result.downloadUrl, result.filename);
+          const delivery = await openDownload(result.downloadUrl, result.filename);
 
           const title = infoResponse.data.title || infoResponse.data.artist || 'Downloaded media';
           const completedAt = new Date().toISOString();
@@ -351,10 +376,12 @@ const Downloader = () => {
             mode: next.mode,
             title,
             filename: result.filename || '',
+            savedPath: delivery && delivery.savedPath ? delivery.savedPath : '',
+            deliveryMode: delivery && delivery.deliveryMode ? delivery.deliveryMode : 'browser',
             downloadedAt: completedAt
           }, ...current.filter(item => item.url !== next.url)].slice(0, 100));
           updateQueue(current => current.map(item => item.id === next.id
-            ? { ...item, status: 'completed', title, filename: result.filename || '', completedAt, error: '' }
+            ? { ...item, status: 'completed', title, filename: result.filename || '', savedPath: delivery && delivery.savedPath ? delivery.savedPath : '', deliveryMode: delivery && delivery.deliveryMode ? delivery.deliveryMode : 'browser', completedAt, error: '' }
             : item));
           completedCount += 1;
         } catch (error) {
@@ -371,9 +398,13 @@ const Downloader = () => {
       queueRunningRef.current = false;
       setQueueRunning(false);
       if (preferences.notifications && typeof Notification !== 'undefined' && Notification.permission === 'granted' && (completedCount || failedCount)) {
-        new Notification('Sonic Downloader', {
-          body: completedCount + ' completed · ' + failedCount + ' failed'
-        });
+        try {
+          new Notification('Sonic Downloader', {
+            body: completedCount + ' completed · ' + failedCount + ' failed'
+          });
+        } catch {
+          // Notification errors must not interrupt queue state finalisation.
+        }
       }
     }
   };
@@ -388,7 +419,7 @@ const Downloader = () => {
         ? { ...item, status: 'queued', error: '' }
         : item
     ));
-    window.setTimeout(() => processQueue(), 0);
+    processQueue();
   };
 
   const removeQueueItem = itemId => {
@@ -552,7 +583,7 @@ const Downloader = () => {
         throw new Error('The backend did not return a download link.');
       }
 
-      await openDownload(result.downloadUrl, result.filename);
+      const delivery = await openDownload(result.downloadUrl, result.filename);
       const completedAt = new Date().toISOString();
       const completedTitle = mode === 'music'
         ? (musicInfo && musicInfo.title) || 'Downloaded SoundCloud track'
@@ -563,13 +594,17 @@ const Downloader = () => {
         mode,
         title: completedTitle,
         filename: result.filename || '',
+        savedPath: delivery && delivery.savedPath ? delivery.savedPath : '',
+        deliveryMode: delivery && delivery.deliveryMode ? delivery.deliveryMode : 'browser',
         downloadedAt: completedAt
       }, ...current.filter(item => item.url !== url.trim())].slice(0, 100));
       setDownloadProgress(100);
-      setDownloadStage('File ready — browser download started');
+      setDownloadStage(delivery && delivery.deliveryMode === 'desktop' ? 'Saved to your selected location' : 'File ready — browser download started');
       setDownloadComplete(true);
       setVariant('success');
-      setMessage('Your file is ready. Check your browser download manager for the transfer.');
+      setMessage(delivery && delivery.deliveryMode === 'desktop'
+        ? 'Your file was saved to the selected location.'
+        : 'Your file is ready. Check your browser download manager for the transfer.');
     } catch (error) {
       setVariant('danger');
       setDownloadStage('Download preparation failed');
@@ -618,7 +653,7 @@ const Downloader = () => {
                 role="tab"
                 aria-selected={!isMusic}
                 onClick={() => changeMode('video')}
-                disabled={loadingInfo || loadingDownload}
+                disabled={loadingInfo || loadingDownload || loadingPlaylist}
               >
                 <span className="mode-icon" aria-hidden="true">▶</span>
                 <span><strong>VIDEO</strong><small>YT · INSTA · SNAP</small></span>
@@ -647,12 +682,13 @@ const Downloader = () => {
                 type="url"
                 value={url}
                 onChange={event => updateUrl(event.target.value)}
+                disabled={loadingInfo || loadingDownload || loadingPlaylist}
                 placeholder={isMusic ? 'https://soundcloud.com/artist/track' : 'https://youtube.com/watch?v=...'}
                 maxLength={2048}
                 autoComplete="url"
                 required
               />
-              <button className="neon-button neon-button--primary" type="submit" disabled={loadingInfo || loadingDownload}>
+              <button className="neon-button neon-button--primary" type="submit" disabled={loadingInfo || loadingDownload || loadingPlaylist}>
                 {loadingInfo ? <><span className="button-spinner" /> SCANNING</> : isMusic ? 'SCAN TRACK ↗' : 'ANALYSE LINK ↗'}
               </button>
             </div>
@@ -869,7 +905,7 @@ const Downloader = () => {
             <div className="history-list">
               {history.map(item => (
                 <div className="history-item" key={item.id}>
-                  <div><strong>{item.title}</strong><small>{item.filename || item.url} · {new Date(item.downloadedAt).toLocaleString()}</small></div>
+                  <div><strong>{item.title}</strong><small>{item.filename || item.url} · {new Date(item.downloadedAt).toLocaleString()}</small>{item.savedPath && <small className="history-path">{item.savedPath}</small>}</div>
                   <button type="button" className="text-button" onClick={() => addQueueUrls([item.url], item.mode)}>QUEUE AGAIN</button>
                 </div>
               ))}
@@ -921,6 +957,11 @@ const Downloader = () => {
             </label>
           </div>
           <p className="workspace-note">Output preferences apply to direct video downloads and the queue. Audio extraction and subtitle embedding require FFmpeg to be installed alongside yt-dlp. Subtitle choices come from the most recently scanned video; automatic captions may be included. Preferences, recent history, and the queue are saved in this browser. History records files handed to the browser, not verified files. A future desktop build can provide a native save dialog through the isolated desktop download bridge.</p>
+          {desktopHost && (
+            <button className="text-button desktop-roadmap-link" type="button" onClick={() => window.sonicDesktop.openDownloadsFolder()}>
+              OPEN DOWNLOADS FOLDER
+            </button>
+          )}
           <a className="text-button desktop-roadmap-link" href="https://github.com/KRISHBHADWAL/sonic-downloader/tree/master/desktop" target="_blank" rel="noreferrer">DESKTOP PACKAGING NOTES ↗</a>
         </details>
 

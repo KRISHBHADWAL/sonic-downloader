@@ -1,0 +1,66 @@
+{
+  "name": "sonic-downloader-desktop",
+  "version": "0.3.0",
+  "private": true,
+  "description": "Local desktop shell for Sonic Downloader",
+  "main": "main.cjs",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "start": "node prepare-backend.cjs && node build-ui.cjs && electron .",
+    "build:ui": "node build-ui.cjs",
+    "test": "node --test security.test.cjs",
+    "pack:dir": "node prepare-backend.cjs && node build-ui.cjs && electron-builder --dir",
+    "dist": "node prepare-backend.cjs && node build-ui.cjs && electron-builder"
+  },
+  "devDependencies": {
+    "electron": "45.5.0",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "com.krishbhadwal.sonicdownloader",
+    "productName": "Sonic Downloader",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "main.cjs",
+      "preload.cjs",
+      "security.cjs",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "../desktop-dist",
+        "to": "app-ui"
+      },
+      {
+        "from": "../backend/server.js",
+        "to": "backend/server.js"
+      },
+      {
+        "from": "../backend/node_modules",
+        "to": "backend/node_modules"
+      }
+    ],
+    "asar": true,
+    "win": {
+      "target": [
+        "nsis",
+        "portable"
+      ]
+    },
+    "mac": {
+      "target": [
+        "dmg"
+      ]
+    },
+    "linux": {
+      "target": [
+        "AppImage",
+        "deb"
+      ]
+    }
+  }
+}

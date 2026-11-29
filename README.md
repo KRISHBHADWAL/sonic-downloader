@@ -119,10 +119,11 @@ The progress bar reflects backend media preparation. Browser-native download pro
 
 | Layer | Technology | Purpose |
 |---|---|---|
-| Frontend | React 18 | Interactive two-mode interface |
+| Frontend | React 18 | Interactive video/music workspace |
 | Build tooling | Vite | Development server and production bundling |
 | Frontend tests | Vitest + Testing Library | UI and mode-switch tests |
 | Backend | Node.js + Express | URL validation, media-process orchestration, and file delivery |
+| Desktop | Electron 45 | Native save dialog and isolated desktop shell |
 | Media engine | yt-dlp | Metadata extraction and permitted media downloads |
 | Backend tests | Node.js test runner | URL validation, format checks, progress parsing, and file-delivery helpers |
 
@@ -162,6 +163,24 @@ npm start
 The API starts at **http://127.0.0.1:4000**.
 
 Open the frontend, choose **VIDEO** or **MUSIC**, paste a supported URL, and follow the on-screen controls.
+
+### Optional: desktop application
+
+Install the desktop build dependencies and launch the native app:
+
+```bash
+cd desktop
+npm install
+npm start
+```
+
+To create a local installer for the current operating system:
+
+```bash
+npm run dist
+```
+
+The desktop shell reuses the same React UI and Express backend, provides a native save dialog, and stores temporary media in the operating system's application-data directory. Python, yt-dlp, and FFmpeg (for conversion/remux/subtitles) remain external prerequisites. See [`desktop/README.md`](desktop/README.md) for packaging and security details.
 
 <details>
 <summary><strong>Windows PowerShell setup</strong></summary>
