@@ -920,7 +920,8 @@ const Downloader = () => {
                         ? [...current, entry.url]
                         : current.filter(urlValue => urlValue !== entry.url))}
                     />
-                    {safeImageUrl(entry.thumbnail) ? (
+                    <span className="playlist-track-index">{String(index + 1).padStart(2, '0')}</span>
+                    {safeImageUrl(entry.thumbnail) && (
                       <img
                         className="playlist-track-thumb"
                         src={safeImageUrl(entry.thumbnail)}
@@ -928,7 +929,7 @@ const Downloader = () => {
                         loading="lazy"
                         referrerPolicy="no-referrer"
                       />
-                    ) : <span className="playlist-track-index">{String(index + 1).padStart(2, '0')}</span>}
+                    )}
                     <span className="playlist-track-title">{entry.title}</span>
                     {formatDuration(entry.duration) && <small>{formatDuration(entry.duration)}</small>}
                   </label>
