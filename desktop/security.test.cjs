@@ -8,6 +8,7 @@ const os = require('node:os');
 const {
   DOWNLOAD_TICKET_PATH,
   isTrustedAppUrl,
+  isAllowedRendererProtocolMethod,
   resolveRendererAssetPath,
   resolveTrustedRendererAssetPath,
   sanitizeDownloadFilename,
@@ -17,6 +18,14 @@ const {
 
 const API_BASE = 'http://127.0.0.1:41234';
 const TICKET_URL = API_BASE + '/download/123e4567-e89b-42d3-a456-426614174000';
+
+test('allows only read-only renderer asset requests', () => {
+  assert.equal(isAllowedRendererProtocolMethod('GET'), true);
+  assert.equal(isAllowedRendererProtocolMethod('HEAD'), false);
+  assert.equal(isAllowedRendererProtocolMethod('POST'), false);
+  assert.equal(isAllowedRendererProtocolMethod('PUT'), false);
+  assert.equal(isAllowedRendererProtocolMethod('DELETE'), false);
+});
 
 test('trusts only the local app custom scheme and host', () => {
   assert.equal(isTrustedAppUrl('sonic://app/index.html'), true);

@@ -22,6 +22,28 @@ async function errorMessage(error) {
   return 'The request failed. Check the URL and backend service.';
 }
 
+function notifyIfEnabled(enabled, title, body) {
+  if (!enabled) return;
+
+  const bridge = getDesktopBridge();
+  if (bridge && typeof bridge.notify === 'function') {
+    try {
+      Promise.resolve(bridge.notify({ title, body })).catch(() => {});
+    } catch {
+      // A notification failure must not change the download result.
+    }
+    return;
+  }
+
+  if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+    try {
+      new Notification(title, { body });
+    } catch {
+      // Notifications must never interrupt download state handling.
+    }
+  }
+}
+
 function openDownload(downloadUrl, filename, apiBaseUrl) {
   return deliverDownload(downloadUrl, filename, apiBaseUrl);
 }
@@ -301,6 +323,8 @@ const Downloader = () => {
   };
 
   const updateUrl = value => {
+    infoControllerRef.current?.abort();
+    playlistControllerRef.current?.abort();
     setUrl(value);
     resetResults();
   };
@@ -537,21 +561,12 @@ const Downloader = () => {
         setVariant('warning');
         setMessage(libraryWarningCount + ' file(s) were saved, but the local desktop library could not be updated. You can still use the saved file at its chosen location.');
       }
-      if (componentMountedRef.current && preferences.notifications && (completedCount || failedCount)) {
-        const notification = {
-          title: 'Sonic Downloader',
-          body: completedCount + ' completed · ' + failedCount + ' failed'
-        };
-        const bridge = typeof window !== 'undefined' ? window.sonicDesktop : null;
-        if (bridge && typeof bridge.notify === 'function') {
-          bridge.notify(notification).catch(() => {});
-        } else if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-          try {
-            new Notification(notification.title, { body: notification.body });
-          } catch {
-            // Notifications must not interrupt queue cleanup.
-          }
-        }
+      if (componentMountedRef.current && (completedCount || failedCount)) {
+        notifyIfEnabled(
+          preferences.notifications,
+          'Sonic Downloader',
+          completedCount + ' completed · ' + failedCount + ' failed'
+        );
       }
     }
   };
@@ -782,7 +797,15 @@ const Downloader = () => {
         : isDesktop
           ? 'Your file was saved to the location you selected.'
           : 'Your file is ready. Check your browser download manager for the transfer.');
+      notifyIfEnabled(
+        preferences.notifications,
+        'Sonic Downloader',
+        isDesktop
+          ? 'Saved ' + (result.filename || 'your media file')
+          : 'Your download is ready: ' + (result.filename || 'media file')
+      );
     } catch (error) {
+      if (!componentMountedRef.current || controller.signal.aborted) return;
       if (error && error.code === 'DOWNLOAD_CANCELLED') {
         setVariant('info');
         setDownloadStage('Save cancelled');
@@ -793,7 +816,8 @@ const Downloader = () => {
         setMessage(await errorMessage(error));
       }
     } finally {
-      setLoadingDownload(false);
+      if (directDownloadControllerRef.current === controller) directDownloadControllerRef.current = null;
+      if (componentMountedRef.current) setLoadingDownload(false);
     }
   };
 
@@ -836,7 +860,7 @@ const Downloader = () => {
                 role="tab"
                 aria-selected={!isMusic}
                 onClick={() => changeMode('video')}
-                disabled={loadingInfo || loadingDownload || loadingPlaylist}
+                disabled={loadingDownload}
               >
                 <span className="mode-icon" aria-hidden="true">▶</span>
                 <span><strong>VIDEO</strong><small>YT · INSTA · SNAP</small></span>
@@ -864,6 +888,7 @@ const Downloader = () => {
                 id="media-url"
                 type="url"
                 value={url}
+                disabled={loadingDownload}
                 onChange={event => updateUrl(event.target.value)}
                 placeholder={isMusic ? 'https://soundcloud.com/artist/track' : 'https://youtube.com/watch?v=...'}
                 maxLength={2048}
@@ -875,7 +900,7 @@ const Downloader = () => {
               </button>
             </div>
             <div className="field-action-row">
-              <button className="text-button" type="button" onClick={pasteCurrentUrl} disabled={loadingInfo || loadingDownload}>PASTE FROM CLIPBOARD</button>
+              <button className="text-button" type="button" onClick={pasteCurrentUrl} disabled={loadingDownload}>PASTE FROM CLIPBOARD</button>
               <span className="field-hint">{isMusic
                 ? 'SOUNDCLOUD INDIVIDUAL TRACKS · ORIGINAL DOWNLOADS ONLY'
                 : 'SUPPORTED SOURCES: YOUTUBE · INSTAGRAM · SNAPCHAT'}</span>

@@ -18,7 +18,14 @@ const PYTHON = process.env.PYTHON_COMMAND || (process.platform === 'win32' ? 'py
 const DOWNLOAD_DIR = path.resolve(process.env.DOWNLOAD_DIR || path.join(__dirname, 'downloads'));
 const MAX_URL_LENGTH = 2048;
 const MAX_OUTPUT = 2 * 1024 * 1024;
-const TIMEOUT_MS = Number(process.env.YTDLP_TIMEOUT_MS) || 600000;
+const MAX_PLAYLIST_OUTPUT = 16 * 1024 * 1024;
+const MAX_PROGRESS_LINE_LENGTH = 64 * 1024;
+function getConfiguredTimeout(value) {
+  if (value === undefined || value === null || String(value).trim() === '') return 600000;
+  const parsed = Number(value);
+  return Number.isInteger(parsed) && parsed >= 10000 && parsed <= 3600000 ? parsed : 600000;
+}
+const TIMEOUT_MS = getConfiguredTimeout(process.env.YTDLP_TIMEOUT_MS);
 const DOWNLOAD_TICKET_TTL_MS = 10 * 60 * 1000;
 const downloadTickets = new Map();
 const activeDownloadFiles = new Map();
@@ -254,6 +261,16 @@ function validateVideoDownloadOptions(body) {
   return { mediaType, resolution, fps, containerFormat, audioFormat, includeSubtitles, subtitleLanguage };
 }
 
+function splitProgressLines(previous, chunk) {
+  const combined = String(previous || '') + String(chunk || '');
+  const lines = combined.split(/\r\n|\n|\r/);
+  const pending = lines.pop() || '';
+  return {
+    lines: lines.filter(line => line.length <= MAX_PROGRESS_LINE_LENGTH),
+    pending: pending.length <= MAX_PROGRESS_LINE_LENGTH ? pending : ''
+  };
+}
+
 function parseYtDlpProgress(line) {
   const match = String(line).match(/\[download\]\s+(\d{1,3}(?:\.\d+)?)%/i);
   if (!match) return null;
@@ -390,7 +407,11 @@ function runYtDlp(args, res, onSuccess, options = {}) {
 
   let stdout = '';
   let stderr = '';
+  let stdoutBytes = 0;
   let settled = false;
+  const maxOutputBytes = Number.isSafeInteger(options.maxOutputBytes) && options.maxOutputBytes > 0
+    ? Math.min(options.maxOutputBytes, MAX_PLAYLIST_OUTPUT)
+    : MAX_OUTPUT;
   const progressBuffers = { stdout: '', stderr: '' };
   const streamEvents = options.streamEvents === true;
   const timeout = setTimeout(() => {
@@ -417,11 +438,10 @@ function runYtDlp(args, res, onSuccess, options = {}) {
   }
 
   function inspectProgress(streamName, chunk) {
-    progressBuffers[streamName] += chunk.toString();
-    const lines = progressBuffers[streamName].split(/\r\n|\n|\r/);
-    progressBuffers[streamName] = lines.pop() || '';
+    const parsed = splitProgressLines(progressBuffers[streamName], chunk.toString());
+    progressBuffers[streamName] = parsed.pending;
 
-    for (const line of lines) {
+    for (const line of parsed.lines) {
       const percent = parseYtDlpProgress(line);
       if (percent !== null && typeof options.onProgress === 'function') {
         options.onProgress({ percent, stage: options.progressStage || 'Downloading media' });
@@ -430,12 +450,13 @@ function runYtDlp(args, res, onSuccess, options = {}) {
   }
 
   child.stdout.on('data', chunk => {
-    stdout += chunk.toString();
-    if (stdout.length > MAX_OUTPUT) {
+    stdoutBytes += chunk.length;
+    if (stdoutBytes > maxOutputBytes) {
       child.kill('SIGKILL');
       finish(502, { error: 'The media tool returned too much output.' });
       return;
     }
+    stdout += chunk.toString();
     inspectProgress('stdout', chunk);
   });
 
@@ -630,7 +651,7 @@ app.post('/playlist-info', (req, res) => {
         : entries.length,
       truncated: Number(info.playlist_count) > entries.length || entries.length >= 200
     };
-  });
+  }, { maxOutputBytes: MAX_PLAYLIST_OUTPUT });
 });
 
 app.post('/download', (req, res) => {
@@ -729,4 +750,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { app, getConfiguredPort, startDownloadCleanup, getYtDlpJsRuntimeArgs, createApiTokenMiddleware, validateVideoUrl, validateSoundCloudUrl, validateSoundCloudPlaylistUrl, validatePlaylistUrl, normalizePlaylistEntries, validateVideoDownloadOptions, isSoundCloudOriginalDownloadAvailable, buildFormat, parseYtDlpProgress, resolveDownloadFile, createDownloadTicket, cleanupExpiredDownloads, beginDownloadTransfer };
+module.exports = { app, getConfiguredPort, getConfiguredTimeout, startDownloadCleanup, getYtDlpJsRuntimeArgs, createApiTokenMiddleware, splitProgressLines, validateVideoUrl, validateSoundCloudUrl, validateSoundCloudPlaylistUrl, validatePlaylistUrl, normalizePlaylistEntries, validateVideoDownloadOptions, isSoundCloudOriginalDownloadAvailable, buildFormat, parseYtDlpProgress, resolveDownloadFile, createDownloadTicket, cleanupExpiredDownloads, beginDownloadTransfer };

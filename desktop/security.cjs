@@ -26,6 +26,10 @@ function sanitizeDownloadFilename(value) {
   return filename;
 }
 
+function isAllowedRendererProtocolMethod(method) {
+  return method === 'GET';
+}
+
 function isTrustedAppUrl(value, scheme = 'sonic', host = 'app') {
   let parsed;
   try {
@@ -147,6 +151,7 @@ function validateExternalUrl(value) {
 module.exports = {
   DOWNLOAD_TICKET_PATH,
   isTrustedAppUrl,
+  isAllowedRendererProtocolMethod,
   resolveRendererAssetPath,
   resolveTrustedRendererAssetPath,
   sanitizeDownloadFilename,

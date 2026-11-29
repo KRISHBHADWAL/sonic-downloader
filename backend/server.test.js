@@ -3,7 +3,18 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { app, getConfiguredPort, getYtDlpJsRuntimeArgs, createApiTokenMiddleware, validateVideoUrl, validateSoundCloudUrl, validateSoundCloudPlaylistUrl, validatePlaylistUrl, normalizePlaylistEntries, validateVideoDownloadOptions, isSoundCloudOriginalDownloadAvailable, buildFormat, parseYtDlpProgress, resolveDownloadFile, createDownloadTicket, cleanupExpiredDownloads, beginDownloadTransfer } = require('./server');
+const { app, getConfiguredPort, getConfiguredTimeout, getYtDlpJsRuntimeArgs, createApiTokenMiddleware, splitProgressLines, validateVideoUrl, validateSoundCloudUrl, validateSoundCloudPlaylistUrl, validatePlaylistUrl, normalizePlaylistEntries, validateVideoDownloadOptions, isSoundCloudOriginalDownloadAvailable, buildFormat, parseYtDlpProgress, resolveDownloadFile, createDownloadTicket, cleanupExpiredDownloads, beginDownloadTransfer } = require('./server');
+
+test('uses bounded media-operation timeouts for environment configuration', () => {
+  assert.equal(getConfiguredTimeout(undefined), 600000);
+  assert.equal(getConfiguredTimeout('120000'), 120000);
+  assert.equal(getConfiguredTimeout('10000'), 10000);
+  assert.equal(getConfiguredTimeout('3600000'), 3600000);
+  assert.equal(getConfiguredTimeout('9999'), 600000);
+  assert.equal(getConfiguredTimeout('-1'), 600000);
+  assert.equal(getConfiguredTimeout('Infinity'), 600000);
+  assert.equal(getConfiguredTimeout('not-a-number'), 600000);
+});
 
 test('only enables the explicitly supported yt-dlp JavaScript runtimes', () => {
   assert.deepEqual(getYtDlpJsRuntimeArgs('deno'), ['--js-runtimes', 'deno']);
@@ -159,6 +170,16 @@ test('creates unguessable download tickets', () => {
   }
 });
 
+
+test('bounds unterminated yt-dlp progress lines without losing valid progress events', () => {
+  const parsed = splitProgressLines('', '[download] 35.5% of 10MiB\r\n' + 'x'.repeat(70 * 1024));
+  assert.deepEqual(parsed.lines, ['[download] 35.5% of 10MiB']);
+  assert.equal(parsed.pending, '');
+
+  const normal = splitProgressLines('[download] 10', '%\r\n[download] 20.0%\n');
+  assert.deepEqual(normal.lines, ['[download] 10%', '[download] 20.0%']);
+  assert.equal(normal.pending, '');
+});
 
 test('parses yt-dlp download progress lines', () => {
   assert.equal(parseYtDlpProgress('[download]  43.2% of 10.0MiB at 2.0MiB/s'), 43.2);
