@@ -145,7 +145,11 @@ const Downloader = () => {
   const [playlistSelected, setPlaylistSelected] = useState([]);
   const queueRef = useRef(queue);
   const queueRunningRef = useRef(false);
+  const queueStopRequestedRef = useRef(false);
+  const componentMountedRef = useRef(true);
   const activeControllerRef = useRef(null);
+  const directDownloadControllerRef = useRef(null);
+  const infoControllerRef = useRef(null);
   const playlistControllerRef = useRef(null);
   const desktopHost = typeof window !== 'undefined' && Boolean(window.sonicDesktop && window.sonicDesktop.platform === 'electron');
 
@@ -162,9 +166,16 @@ const Downloader = () => {
     writeStorage(STORAGE_KEYS.preferences, preferences);
   }, [preferences]);
 
-  useEffect(() => () => {
-    if (activeControllerRef.current) activeControllerRef.current.abort();
-    if (playlistControllerRef.current) playlistControllerRef.current.abort();
+  useEffect(() => {
+    componentMountedRef.current = true;
+    return () => {
+      componentMountedRef.current = false;
+      queueStopRequestedRef.current = true;
+      if (activeControllerRef.current) activeControllerRef.current.abort();
+      if (directDownloadControllerRef.current) directDownloadControllerRef.current.abort();
+      if (infoControllerRef.current) infoControllerRef.current.abort();
+      if (playlistControllerRef.current) playlistControllerRef.current.abort();
+    };
   }, []);
 
   const resetResults = () => {
@@ -198,7 +209,7 @@ const Downloader = () => {
     const current = queueRef.current;
     const next = typeof updater === 'function' ? updater(current) : updater;
     queueRef.current = next;
-    setQueue(next);
+    if (componentMountedRef.current) setQueue(next);
   };
 
   const addQueueUrls = (urls, modeOverride = mode) => {
@@ -291,14 +302,15 @@ const Downloader = () => {
   };
 
   const processQueue = async () => {
-    if (queueRunningRef.current) return;
+    if (queueRunningRef.current || !componentMountedRef.current) return;
+    queueStopRequestedRef.current = false;
     queueRunningRef.current = true;
     setQueueRunning(true);
     let completedCount = 0;
     let failedCount = 0;
 
     try {
-      while (true) {
+      while (componentMountedRef.current && !queueStopRequestedRef.current) {
         const next = queueRef.current.find(item => item && item.status === 'queued');
         if (!next) break;
 
@@ -396,8 +408,8 @@ const Downloader = () => {
       }
     } finally {
       queueRunningRef.current = false;
-      setQueueRunning(false);
-      if (preferences.notifications && typeof Notification !== 'undefined' && Notification.permission === 'granted' && (completedCount || failedCount)) {
+      if (componentMountedRef.current) setQueueRunning(false);
+      if (componentMountedRef.current && preferences.notifications && typeof Notification !== 'undefined' && Notification.permission === 'granted' && (completedCount || failedCount)) {
         try {
           new Notification('Sonic Downloader', {
             body: completedCount + ' completed · ' + failedCount + ' failed'
@@ -410,6 +422,7 @@ const Downloader = () => {
   };
 
   const cancelActiveDownload = () => {
+    queueStopRequestedRef.current = true;
     if (activeControllerRef.current) activeControllerRef.current.abort();
   };
 
@@ -457,6 +470,8 @@ const Downloader = () => {
       return;
     }
 
+    const controller = new AbortController();
+    infoControllerRef.current = controller;
     setLoadingInfo(true);
     setFormats([]);
     setSubtitleLanguages([]);
@@ -470,7 +485,7 @@ const Downloader = () => {
 
     try {
       const endpoint = mode === 'music' ? '/music-info' : '/video-info';
-      const response = await axios.post(API_BASE_URL + endpoint, { url: url.trim() }, { timeout: 120000 });
+      const response = await axios.post(API_BASE_URL + endpoint, { url: url.trim() }, { timeout: 120000, signal: controller.signal });
 
       if (mode === 'music') {
         setMusicInfo(response.data);
@@ -509,10 +524,13 @@ const Downloader = () => {
         ? 'Video information loaded. Choose a quality and start the download.'
         : 'Source information loaded. Audio-only extraction is ready.');
     } catch (error) {
-      setVariant('danger');
-      setMessage(await errorMessage(error));
+      if (!controller.signal.aborted && componentMountedRef.current) {
+        setVariant('danger');
+        setMessage(await errorMessage(error));
+      }
     } finally {
-      setLoadingInfo(false);
+      if (infoControllerRef.current === controller) infoControllerRef.current = null;
+      if (componentMountedRef.current) setLoadingInfo(false);
     }
   };
 
@@ -537,6 +555,10 @@ const Downloader = () => {
       return;
     }
 
+    const controller = new AbortController();
+    directDownloadControllerRef.current = controller;
+    const controller = new AbortController();
+    directDownloadControllerRef.current = controller;
     setLoadingDownload(true);
     setShowProgress(true);
     setDownloadComplete(false);
@@ -569,7 +591,8 @@ const Downloader = () => {
           'Content-Type': 'application/json',
           Accept: 'text/event-stream'
         },
-        body: JSON.stringify(payload)
+        body: JSON.stringify(payload),
+        signal: controller.signal
       });
 
       const result = await readDownloadEvents(response, progress => {
@@ -577,7 +600,7 @@ const Downloader = () => {
           setDownloadProgress(Math.round(Math.max(0, Math.min(100, Number(progress.percent)))));
         }
         if (progress.stage) setDownloadStage(progress.stage);
-      });
+      }, controller.signal);
 
       if (!result || typeof result.downloadUrl !== 'string') {
         throw new Error('The backend did not return a download link.');
@@ -606,11 +629,14 @@ const Downloader = () => {
         ? 'Your file was saved to the selected location.'
         : 'Your file is ready. Check your browser download manager for the transfer.');
     } catch (error) {
-      setVariant('danger');
-      setDownloadStage('Download preparation failed');
-      setMessage(await errorMessage(error));
+      if (!controller.signal.aborted && componentMountedRef.current) {
+        setVariant('danger');
+        setDownloadStage('Download preparation failed');
+        setMessage(await errorMessage(error));
+      }
     } finally {
-      setLoadingDownload(false);
+      if (directDownloadControllerRef.current === controller) directDownloadControllerRef.current = null;
+      if (componentMountedRef.current) setLoadingDownload(false);
     }
   };
 
@@ -664,7 +690,7 @@ const Downloader = () => {
                 role="tab"
                 aria-selected={isMusic}
                 onClick={() => changeMode('music')}
-                disabled={loadingInfo || loadingDownload}
+                disabled={loadingInfo || loadingDownload || loadingPlaylist}
               >
                 <span className="mode-icon" aria-hidden="true">♫</span>
                 <span><strong>MUSIC</strong><small>SOUNDCLOUD</small></span>

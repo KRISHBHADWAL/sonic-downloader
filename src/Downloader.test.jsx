@@ -55,7 +55,7 @@ describe('video download journey', () => {
     });
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(eventStreamResponse([
       'event: progress\ndata: {"percent":42,"stage":"Downloading video"}',
-      'event: complete\ndata: {"downloadUrl":"/download/one-time-ticket","filename":"demo.mp4","expiresInSeconds":600}'
+      'event: complete\ndata: {"downloadUrl":"/download/123e4567-e89b-12d3-a456-426614174001","filename":"demo.mp4","expiresInSeconds":600}'
     ])));
 
     render(<Downloader />);
@@ -77,7 +77,7 @@ describe('video download journey', () => {
       })
     );
     await waitFor(() => expect(openedUrls).toEqual([
-      'http://127.0.0.1:4000/download/one-time-ticket'
+      'http://127.0.0.1:4000/download/123e4567-e89b-12d3-a456-426614174001'
     ]));
     expect(screen.getByText(/file ready — browser download started/i)).toBeInTheDocument();
   });
@@ -98,7 +98,7 @@ describe('SoundCloud music journey', () => {
     });
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(eventStreamResponse([
       'event: progress\ndata: {"percent":100,"stage":"Preparing original audio"}',
-      'event: complete\ndata: {"downloadUrl":"/download/audio-ticket","filename":"demo.mp3","expiresInSeconds":600}'
+      'event: complete\ndata: {"downloadUrl":"/download/123e4567-e89b-12d3-a456-426614174002","filename":"demo.mp3","expiresInSeconds":600}'
     ])));
 
     render(<Downloader />);
@@ -122,7 +122,7 @@ describe('SoundCloud music journey', () => {
       })
     );
     await waitFor(() => expect(openedUrls).toEqual([
-      'http://127.0.0.1:4000/download/audio-ticket'
+      'http://127.0.0.1:4000/download/123e4567-e89b-12d3-a456-426614174002'
     ]));
   });
 
@@ -222,7 +222,7 @@ describe('download workspace', () => {
       data: { title: 'Audio source', formats: [], subtitleLanguages: [] }
     });
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(eventStreamResponse([
-      'event: complete\ndata: {"downloadUrl":"/download/audio-only-ticket","filename":"audio-source.m4a","expiresInSeconds":600}'
+      'event: complete\ndata: {"downloadUrl":"/download/123e4567-e89b-12d3-a456-426614174003","filename":"audio-source.m4a","expiresInSeconds":600}'
     ])));
 
     render(<Downloader />);
@@ -245,7 +245,7 @@ describe('download workspace', () => {
         body: JSON.stringify({ url: 'https://www.youtube.com/watch?v=audio123', mediaType: 'audio', audioFormat: 'm4a' })
       })
     );
-    await waitFor(() => expect(openedUrls).toEqual(['http://127.0.0.1:4000/download/audio-only-ticket']));
+    await waitFor(() => expect(openedUrls).toEqual(['http://127.0.0.1:4000/download/123e4567-e89b-12d3-a456-426614174003']));
   });
 
   it('adds subtitle and container preferences only when explicitly enabled', async () => {
@@ -258,7 +258,7 @@ describe('download workspace', () => {
       }
     });
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(eventStreamResponse([
-      'event: complete\ndata: {"downloadUrl":"/download/subtitle-ticket","filename":"captioned.mkv","expiresInSeconds":600}'
+      'event: complete\ndata: {"downloadUrl":"/download/123e4567-e89b-12d3-a456-426614174004","filename":"captioned.mkv","expiresInSeconds":600}'
     ])));
 
     render(<Downloader />);
@@ -288,7 +288,7 @@ describe('download workspace', () => {
         })
       })
     );
-    await waitFor(() => expect(openedUrls).toEqual(['http://127.0.0.1:4000/download/subtitle-ticket']));
+    await waitFor(() => expect(openedUrls).toEqual(['http://127.0.0.1:4000/download/123e4567-e89b-12d3-a456-426614174004']));
   });
 
   it('processes queued video items with the saved default quality and records history', async () => {
@@ -297,7 +297,7 @@ describe('download workspace', () => {
       data: { title: 'Queued demo', formats: [{ height: 720 }, { height: 1080 }] }
     });
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(eventStreamResponse([
-      'event: complete\ndata: {"downloadUrl":"/download/queue-ticket","filename":"queued-demo.mp4","expiresInSeconds":600}'
+      'event: complete\ndata: {"downloadUrl":"/download/123e4567-e89b-12d3-a456-426614174005","filename":"queued-demo.mp4","expiresInSeconds":600}'
     ])));
     render(<Downloader />);
     fireEvent.change(screen.getByLabelText(/paste multiple url/i), {
@@ -318,7 +318,7 @@ describe('download workspace', () => {
         body: JSON.stringify({ url: 'https://www.youtube.com/watch?v=queued123', resolution: '1080', fps: null })
       })
     );
-    await waitFor(() => expect(openedUrls).toEqual(['http://127.0.0.1:4000/download/queue-ticket']));
+    await waitFor(() => expect(openedUrls).toEqual(['http://127.0.0.1:4000/download/123e4567-e89b-12d3-a456-426614174005']));
     expect((await screen.findAllByText('Queued demo')).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/queued-demo[.]mp4/).length).toBeGreaterThan(0);
   });
