@@ -59,8 +59,16 @@ function validateSoundCloudUrl(value) {
 
   const hostname = parsed.hostname.toLowerCase().replace(/\.$/, '');
   const segments = parsed.pathname.split('/').filter(Boolean);
-  const reserved = new Set(['sets', 'albums', 'likes', 'reposts', 'tracks', 'stations', 'search', 'discover']);
-  if (!SOUNDCLOUD_HOSTS.has(hostname) || segments.length < 2 || segments.length > 3 || reserved.has(segments[0].toLowerCase())) {
+  const reservedRootPaths = new Set(['sets', 'albums', 'likes', 'reposts', 'tracks', 'stations', 'search', 'discover']);
+  const reservedUserPaths = new Set(['sets', 'albums', 'likes', 'reposts', 'tracks', 'stations', 'followers', 'following']);
+  const firstSegment = (segments[0] || '').toLowerCase();
+  const secondSegment = (segments[1] || '').toLowerCase();
+
+  if (!SOUNDCLOUD_HOSTS.has(hostname) ||
+      segments.length < 2 ||
+      segments.length > 3 ||
+      reservedRootPaths.has(firstSegment) ||
+      reservedUserPaths.has(secondSegment)) {
     return { error: 'Use an individual SoundCloud track URL. Playlists and profile pages are not supported.' };
   }
   return { url: parsed.toString() };
