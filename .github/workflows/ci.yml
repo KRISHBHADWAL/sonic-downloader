@@ -64,3 +64,23 @@ jobs:
           path: release/linux-unpacked/
           if-no-files-found: error
           retention-days: 14
+
+  desktop-windows-package:
+    timeout-minutes: 30
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm ci
+        working-directory: backend
+      - run: npm run desktop:pack:dir
+      - uses: actions/upload-artifact@v5
+        with:
+          name: sonic-downloader-windows-unpacked
+          path: release/win-unpacked/
+          if-no-files-found: error
+          retention-days: 14
