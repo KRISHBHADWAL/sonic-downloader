@@ -155,6 +155,8 @@ npm start
 
 The Vite development server starts at **http://127.0.0.1:5173**.
 
+For a one-command Windows PowerShell setup after installing dependencies, run `npm run start:all` from the repository root. This starts both the Vite frontend and local API; stop both with **Ctrl+C**.
+
 ### 2. Start the backend
 
 Open a second terminal:
@@ -174,35 +176,22 @@ Keep both terminals running. Open **http://127.0.0.1:5173** in your browser. The
 <details>
 <summary><strong>Windows PowerShell setup (browser app)</strong></summary>
 
-Use two PowerShell terminals. In the first, from the repository root:
+Install the frontend dependencies from the repository root and backend dependencies from `backend/` once. Then install yt-dlp and create the local backend configuration:
 
 ```powershell
 npm ci
-npm start
-```
-
-In the second terminal:
-
-```powershell
-cd backend
-npm ci
+npm ci --prefix backend
 py -m pip install --upgrade "yt-dlp[default]"
-Copy-Item .env.example .env
+Copy-Item backend\.env.example backend\.env
 ```
 
-Open `backend/.env`, make sure this setting is present, and save the file:
-
-```dotenv
-PYTHON_COMMAND=py
-```
-
-Start the API in the second terminal:
+The example selects `py` for Windows. From the repository root, start both services together:
 
 ```powershell
-npm start
+npm run start:all
 ```
 
-Then open **http://127.0.0.1:5173** in your browser. Leave both terminals running while you use the app.
+Open **http://127.0.0.1:5173** after the API and frontend report that they are ready. Stop both services with **Ctrl+C**.
 
 </details>
 

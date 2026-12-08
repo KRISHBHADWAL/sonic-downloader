@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { app, getConfiguredPort, getConfiguredTimeout, getYtDlpJsRuntimeArgs, createApiTokenMiddleware, splitProgressLines, validateVideoUrl, validateSoundCloudUrl, validateSoundCloudPlaylistUrl, validatePlaylistUrl, normalizePlaylistEntries, validateVideoDownloadOptions, isSoundCloudOriginalDownloadAvailable, buildFormat, parseYtDlpProgress, resolveDownloadFile, createDownloadTicket, cleanupExpiredDownloads, beginDownloadTransfer } = require('./server');
+const { app, getConfiguredPort, getConfiguredTimeout, getYtDlpJsRuntimeArgs, createApiTokenMiddleware, splitProgressLines, validateVideoUrl, validateSoundCloudUrl, validateSoundCloudPlaylistUrl, validatePlaylistUrl, normalizePlaylistEntries, validateVideoDownloadOptions, isSoundCloudOriginalDownloadAvailable, buildFormat, parseYtDlpProgress, parseYtDlpOutputPath, resolveDownloadFile, createDownloadTicket, cleanupExpiredDownloads, beginDownloadTransfer } = require('./server');
 
 test('uses bounded media-operation timeouts for environment configuration', () => {
   assert.equal(getConfiguredTimeout(undefined), 600000);
@@ -19,7 +19,7 @@ test('uses bounded media-operation timeouts for environment configuration', () =
 test('only enables the explicitly supported yt-dlp JavaScript runtimes', () => {
   assert.deepEqual(getYtDlpJsRuntimeArgs('deno'), ['--js-runtimes', 'deno']);
   assert.deepEqual(getYtDlpJsRuntimeArgs('node'), ['--js-runtimes', 'node']);
-  assert.deepEqual(getYtDlpJsRuntimeArgs(''), []);
+  assert.deepEqual(getYtDlpJsRuntimeArgs(''), ['--js-runtimes', 'node']);
   assert.deepEqual(getYtDlpJsRuntimeArgs('node --exec'), []);
 });
 
@@ -133,6 +133,10 @@ test('builds expected format selectors, including decimal FPS', () => {
     'bestvideo[height<=1080]+bestaudio/best[height<=1080]');
 });
 
+test('selects a single audio/video format when FFmpeg is unavailable', () => {
+  assert.equal(buildFormat('720', '29.97fps', false), 'best[height<=720][fps<=29.97]');
+});
+
 test('resolves a regular output file inside the download directory', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sonic-downloads-'));
   try {
@@ -184,6 +188,15 @@ test('bounds unterminated yt-dlp progress lines without losing valid progress ev
 test('parses yt-dlp download progress lines', () => {
   assert.equal(parseYtDlpProgress('[download]  43.2% of 10.0MiB at 2.0MiB/s'), 43.2);
   assert.equal(parseYtDlpProgress('[download] 100% of 10.0MiB'), 100);
+});
+
+test('reads only the marked final output path from yt-dlp output', () => {
+  assert.equal(
+    parseYtDlpOutputPath('diagnostic output\nSONIC_OUTPUT:C:\\downloads\\clip.mp4\n'),
+    'C:\\downloads\\clip.mp4'
+  );
+  assert.throws(() => parseYtDlpOutputPath('unexpected output'), /output path marker/);
+  assert.throws(() => parseYtDlpOutputPath('SONIC_OUTPUT:'), /empty output path/);
 });
 
 test('ignores non-progress output and malformed percentages', () => {

@@ -23,6 +23,8 @@
   "scripts": {
     "start": "vite --host 127.0.0.1",
     "dev": "vite --host 127.0.0.1",
+    "start:backend": "npm start --prefix backend",
+    "start:all": "node scripts/start-all.cjs",
     "build": "vite build",
     "preview": "vite preview",
     "test": "vitest run src && node --test desktop/security.test.cjs desktop/runtime.test.cjs desktop/process.test.cjs desktop/library.test.cjs",
