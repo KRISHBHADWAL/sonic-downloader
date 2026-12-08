@@ -1,5 +1,5 @@
 const express = require('express');
-const { spawn } = require('child_process');
+const { spawn, spawnSync } = require('child_process');
 const { randomUUID, timingSafeEqual } = require('crypto');
 const cors = require('cors');
 const fs = require('fs');
@@ -20,6 +20,7 @@ const MAX_URL_LENGTH = 2048;
 const MAX_OUTPUT = 2 * 1024 * 1024;
 const MAX_PLAYLIST_OUTPUT = 16 * 1024 * 1024;
 const MAX_PROGRESS_LINE_LENGTH = 64 * 1024;
+const YTDLP_OUTPUT_PATH_MARKER = 'SONIC_OUTPUT:';
 function getConfiguredTimeout(value) {
   if (value === undefined || value === null || String(value).trim() === '') return 600000;
   const parsed = Number(value);
@@ -29,6 +30,7 @@ const TIMEOUT_MS = getConfiguredTimeout(process.env.YTDLP_TIMEOUT_MS);
 const DOWNLOAD_TICKET_TTL_MS = 10 * 60 * 1000;
 const downloadTickets = new Map();
 const activeDownloadFiles = new Map();
+let ffmpegAvailable;
 const DEFAULT_DOWNLOAD_RETENTION_HOURS = 168;
 const configuredRetentionHours = process.env.DOWNLOAD_RETENTION_HOURS === undefined
   ? DEFAULT_DOWNLOAD_RETENTION_HOURS
@@ -46,10 +48,27 @@ const SOUNDCLOUD_HOSTS = new Set(['soundcloud.com', 'www.soundcloud.com', 'm.sou
 const YOUTUBE_HOSTS = new Set(['youtube.com', 'www.youtube.com', 'm.youtube.com', 'music.youtube.com', 'youtu.be']);
 const API_TOKEN = process.env.SONIC_API_TOKEN || '';
 
+function detectYtDlpJsRuntime() {
+  for (const [command, minimum, name] of [
+    ['deno', [2, 3], 'deno'],
+    ['node', [22, 0], 'node']
+  ]) {
+    const result = spawnSync(command, ['--version'], { encoding: 'utf8', windowsHide: true });
+    if (result.error || result.status !== 0) continue;
+    const match = String(result.stdout || '').match(/(\d+)\.(\d+)(?:\.(\d+))?/);
+    if (!match) continue;
+    const version = [Number(match[1]), Number(match[2])];
+    if (version[0] > minimum[0] || (version[0] === minimum[0] && version[1] >= minimum[1])) return name;
+  }
+  return '';
+}
+
+let detectedYtDlpJsRuntime;
 function getYtDlpJsRuntimeArgs(runtime = process.env.SONIC_YTDLP_JS_RUNTIME) {
-  return runtime === 'deno' || runtime === 'node'
-    ? ['--js-runtimes', runtime]
-    : [];
+  if (runtime === 'deno' || runtime === 'node') return ['--js-runtimes', runtime];
+  if (runtime) return [];
+  if (detectedYtDlpJsRuntime === undefined) detectedYtDlpJsRuntime = detectYtDlpJsRuntime();
+  return detectedYtDlpJsRuntime ? ['--js-runtimes', detectedYtDlpJsRuntime] : [];
 }
 
 function createApiTokenMiddleware(token) {
@@ -221,10 +240,19 @@ function getSoundCloudCookieArgs() {
   return ['--cookies', cookiePath];
 }
 
-function buildFormat(resolution, fpsInput) {
+function buildFormat(resolution, fpsInput, mergeAudioVideo = true) {
   const height = '[height<=' + resolution + ']';
   const fps = fpsInput ? '[fps<=' + fpsInput.replace(/fps$/i, '') + ']' : '';
+  if (!mergeAudioVideo) return 'best' + height + fps;
   return 'bestvideo' + height + fps + '+bestaudio/best' + height + fps;
+}
+
+function hasFfmpeg() {
+  if (ffmpegAvailable === undefined) {
+    const result = spawnSync('ffmpeg', ['-version'], { stdio: 'ignore', windowsHide: true });
+    ffmpegAvailable = !result.error && result.status === 0;
+  }
+  return ffmpegAvailable;
 }
 
 
@@ -277,6 +305,18 @@ function parseYtDlpProgress(line) {
   const percent = Number(match[1]);
   if (!Number.isFinite(percent) || percent < 0 || percent > 100) return null;
   return percent;
+}
+
+function parseYtDlpOutputPath(stdout) {
+  const marker = YTDLP_OUTPUT_PATH_MARKER;
+  const reportedLine = String(stdout || '').split(/\r?\n/)
+    .map(line => line.trim())
+    .findLast(line => line.startsWith(marker));
+  if (!reportedLine) throw new Error('yt-dlp did not emit its output path marker.');
+
+  const filePath = reportedLine.slice(marker.length).trim();
+  if (!filePath) throw new Error('yt-dlp emitted an empty output path.');
+  return filePath;
 }
 
 function sendSseEvent(res, eventName, payload) {
@@ -485,8 +525,15 @@ function runYtDlp(args, res, onSuccess, options = {}) {
     }
 
     if (code !== 0) {
-      console.error('yt-dlp exited with code:', code);
-      finish(502, { error: options.failureMessage || 'The media service could not process this URL. Check that it is public and supported.' });
+      const diagnostic = stderr.trim().split(/\r?\n/).map(line => line.trim()).filter(Boolean).slice(-3).join(' ');
+      console.error('yt-dlp exited with code:', code, diagnostic.slice(-1200));
+      let error = options.failureMessage || 'The media service could not process this URL. Check that it is public and supported.';
+      if (!options.failureMessage && /requested format is not available/i.test(stderr)) {
+        error = 'This source has no compatible single-file video stream. Install FFmpeg for separate video and audio formats, then restart SONIC.';
+      } else if (!options.failureMessage && /no supported javascript runtime|javascript challenge|sign in to confirm/i.test(stderr)) {
+        error = 'The source requires a JavaScript challenge runtime or signed-in session. Install Deno 2.3+ or Node.js 22+ and restart SONIC.';
+      }
+      finish(502, { error });
       return;
     }
 
@@ -503,7 +550,8 @@ function runYtDlp(args, res, onSuccess, options = {}) {
       } else {
         finish(200, result);
       }
-    } catch {
+    } catch (error) {
+      console.error('Could not process yt-dlp output:', error.code || error.message || 'unknown error');
       finish(502, { error: 'Could not process the output returned by yt-dlp.' });
     }
   });
@@ -601,11 +649,10 @@ app.post('/music-download', (req, res) => {
     '--newline',
     '--format', 'download',
     '--output', '%(title).150B [%(id)s].%(ext)s',
-    '--print', 'after_move:filepath',
+    '--print', 'after_move:SONIC_OUTPUT:%(filepath)s',
     checked.url
   ], res, stdout => {
-    const reportedPath = stdout.split(/\r?\n/).map(line => line.trim()).filter(Boolean).pop();
-    return { downloadPath: reportedPath };
+    return { downloadPath: parseYtDlpOutputPath(stdout) };
   }, {
     streamEvents: true,
     progressStage: 'Downloading original audio',
@@ -661,6 +708,12 @@ app.post('/download', (req, res) => {
   const options = validateVideoDownloadOptions(req.body);
   if (options.error) return res.status(400).json({ error: options.error });
   const { mediaType, resolution, fps, containerFormat, audioFormat, includeSubtitles, subtitleLanguage } = options;
+  const ffmpegReady = hasFfmpeg();
+  if (!ffmpegReady && (mediaType === 'audio' || containerFormat !== 'auto' || includeSubtitles)) {
+    return res.status(503).json({
+      error: 'This output option requires FFmpeg. Install FFmpeg and restart SONIC, or use automatic video format without embedded subtitles.'
+    });
+  }
 
   res.status(200).set({
     'Content-Type': 'text/event-stream; charset=utf-8',
@@ -683,16 +736,19 @@ app.post('/download', (req, res) => {
     if (includeSubtitles) {
       downloadArgs.push('--write-subs', '--write-auto-subs', '--embed-subs', '--sub-langs', subtitleLanguage, '--sub-format', 'srt/best');
     }
-    downloadArgs.push('--format', buildFormat(resolution, fps));
+    // Without FFmpeg, request one combined audio/video stream so yt-dlp never
+    // reports a merged output file that it could not create.
+    const progressiveFormat = 'best[height<=' + resolution + ']' + (fps ? '[fps<=' + fps + ']' : '') +
+      '/best[height<=' + resolution + ']/best';
+    downloadArgs.push('--format', ffmpegReady ? buildFormat(resolution, fps) : progressiveFormat);
   }
   downloadArgs.push('--output', '%(title).150B [%(id)s].%(ext)s',
-    '--print', 'after_move:filepath',
+    '--print', 'after_move:SONIC_OUTPUT:%(filepath)s',
     checked.url
   );
 
   runYtDlp(downloadArgs, res, stdout => {
-    const reportedPath = stdout.split(/\r?\n/).map(line => line.trim()).filter(Boolean).pop();
-    return { downloadPath: reportedPath };
+  return { downloadPath: parseYtDlpOutputPath(stdout) };
   }, {
     streamEvents: true,
     onProgress: progress => {
@@ -750,4 +806,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { app, getConfiguredPort, getConfiguredTimeout, startDownloadCleanup, getYtDlpJsRuntimeArgs, createApiTokenMiddleware, splitProgressLines, validateVideoUrl, validateSoundCloudUrl, validateSoundCloudPlaylistUrl, validatePlaylistUrl, normalizePlaylistEntries, validateVideoDownloadOptions, isSoundCloudOriginalDownloadAvailable, buildFormat, parseYtDlpProgress, resolveDownloadFile, createDownloadTicket, cleanupExpiredDownloads, beginDownloadTransfer };
+module.exports = { app, getConfiguredPort, getConfiguredTimeout, startDownloadCleanup, getYtDlpJsRuntimeArgs, createApiTokenMiddleware, splitProgressLines, validateVideoUrl, validateSoundCloudUrl, validateSoundCloudPlaylistUrl, validatePlaylistUrl, normalizePlaylistEntries, validateVideoDownloadOptions, isSoundCloudOriginalDownloadAvailable, buildFormat, parseYtDlpProgress, parseYtDlpOutputPath, resolveDownloadFile, createDownloadTicket, cleanupExpiredDownloads, beginDownloadTransfer };

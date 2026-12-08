@@ -16,7 +16,7 @@ Install the backend dependencies and yt-dlp:
 
 On Windows, set `PYTHON_COMMAND=py` (or the full path to Python). The API binds to `127.0.0.1` by default; set `HOST=0.0.0.0` only when deliberately exposing it on a trusted network. Set `CORS_ORIGIN` to the exact frontend origin (default: `http://127.0.0.1:5173`). For full YouTube JavaScript challenge support, use Python 3.11+, install `yt-dlp[default]`, and ensure Deno 2.3+ or Node.js 22+ is on PATH. If Deno is unavailable and you want Node, set `SONIC_YTDLP_JS_RUNTIME=node` in `.env`.
 
-`yt-dlp[default]` installs yt-dlp with the matching `yt-dlp-ejs` challenge scripts. Full YouTube support also requires Deno 2.3+ (recommended) or Node.js 22+ on PATH. You can set `SONIC_YTDLP_JS_RUNTIME=node` to force Node; Deno is automatically selected when available by the desktop host.
+`yt-dlp[default]` installs yt-dlp with the matching `yt-dlp-ejs` challenge scripts. Full YouTube support also requires Deno 2.3+ (recommended) or Node.js 22+ on PATH. The backend automatically selects a supported Deno or Node runtime; set `SONIC_YTDLP_JS_RUNTIME=node` to force Node.
 
 ## Endpoints
 
