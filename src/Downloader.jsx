@@ -185,6 +185,7 @@ const Downloader = () => {
   const [installPrompt, setInstallPrompt] = useState(null);
   const [pwaInstallHint, setPwaInstallHint] = useState('');
   const [menuOpen, setMenuOpen] = useState(false);
+  const [activeSection, setActiveSection] = useState('home');
   const isAppleMobile = typeof navigator !== 'undefined' &&
     (/iPhone|iPad|iPod/.test(navigator.userAgent) ||
       (navigator.userAgent.includes('Macintosh') && navigator.maxTouchPoints > 1));
@@ -871,6 +872,7 @@ const Downloader = () => {
     const controller = new AbortController();
     directDownloadControllerRef.current = controller;
     setLoadingDownload(true);
+    if (isAndroidApp) setActiveSection('progress');
     setShowProgress(true);
     setDownloadComplete(false);
     setDownloadFailed(false);
@@ -979,6 +981,14 @@ const Downloader = () => {
 
   const navigateTo = (target, fallback = target) => {
     setMenuOpen(false);
+    if (isAndroidApp) {
+      setActiveSection(target);
+      if (target === 'settings') {
+        const settings = document.getElementById('settings');
+        if (settings) settings.open = true;
+      }
+      return;
+    }
     if (target === 'settings') {
       const settings = document.getElementById('settings');
       if (settings) settings.open = true;
@@ -1003,7 +1013,7 @@ const Downloader = () => {
   const isMusic = mode === 'music';
 
   return (
-    <div className="sonic-app">
+    <div className={'sonic-app' + (isAndroidApp ? ' sonic-app--android sonic-app--view-' + activeSection : '')} data-active-section={activeSection}>
       <div className="ambient ambient--cyan" aria-hidden="true" />
       <div className="ambient ambient--violet" aria-hidden="true" />
 
@@ -1036,12 +1046,12 @@ const Downloader = () => {
         {menuOpen && <button className="menu-backdrop" type="button" aria-label="Close navigation menu" onClick={() => setMenuOpen(false)} />}
         <nav id="sonic-navigation" className={'menu-drawer' + (menuOpen ? ' menu-drawer--open' : '')} aria-label="Main navigation" aria-hidden={!menuOpen}>
           <span className="menu-eyebrow">JUMP TO</span>
-          <button type="button" onClick={() => navigateTo('home')}>01 <span>HOME</span></button>
-          <button type="button" onClick={() => navigateTo('source')}>02 <span>DOWNLOAD</span></button>
-          <button type="button" onClick={() => navigateTo('progress', 'source')}>03 <span>PROGRESS</span></button>
-          <button type="button" onClick={() => navigateTo('queue')}>04 <span>QUEUE</span></button>
-          <button type="button" onClick={() => navigateTo('downloads')}>05 <span>LIBRARY</span></button>
-          <button type="button" onClick={() => navigateTo('settings')}>06 <span>SETTINGS</span></button>
+          <button type="button" aria-current={activeSection === 'home' ? 'page' : undefined} onClick={() => navigateTo('home')}>01 <span>HOME</span><i>⌂</i></button>
+          <button type="button" aria-current={activeSection === 'source' ? 'page' : undefined} onClick={() => navigateTo('source')}>02 <span>DOWNLOAD</span><i>↓</i></button>
+          <button type="button" aria-current={activeSection === 'progress' ? 'page' : undefined} onClick={() => navigateTo('progress', 'source')}>03 <span>PROGRESS</span><i>◌</i></button>
+          <button type="button" aria-current={activeSection === 'queue' ? 'page' : undefined} onClick={() => navigateTo('queue')}>04 <span>QUEUE</span><i>≋</i></button>
+          <button type="button" aria-current={activeSection === 'downloads' ? 'page' : undefined} onClick={() => navigateTo('downloads')}>05 <span>LIBRARY</span><i>▣</i></button>
+          <button type="button" aria-current={activeSection === 'settings' ? 'page' : undefined} onClick={() => navigateTo('settings')}>06 <span>SETTINGS</span><i>⚙</i></button>
         </nav>
       </header>
 
@@ -1052,7 +1062,18 @@ const Downloader = () => {
           <div className="eyebrow"><span className="eyebrow-line" /> ONE TOOL. TWO MODES. <span className="eyebrow-index">SYS // 001</span></div>
           <h1>MOVE AT THE SPEED<br /><span>OF SONIC.</span></h1>
           <p className="hero-copy">Video when you need it. SoundCloud music when you feel it.<br className="desktop-break" /> One workspace, tuned for the digital night.</p>
+          {isAndroidApp && <div className="home-console">
+            <div className="home-console-orbit" aria-hidden="true"><span /><span /><b>SONIC</b></div>
+            <div className="home-console-copy"><span className="panel-kicker">LOCAL MEDIA STATION / READY</span><strong>Your next download starts here.</strong><small>{queue.filter(item => item.status === 'queued').length} in queue <i>·</i> {history.length} recent downloads</small></div>
+            <button type="button" className="neon-button neon-button--primary" onClick={() => navigateTo('source')}>NEW DOWNLOAD <span aria-hidden="true">↗</span></button>
+          </div>}
         </section>
+
+        {isAndroidApp && activeSection !== 'home' && <div className="mobile-section-ribbon" key={activeSection}>
+          <span className="mobile-ribbon-mark"><i /></span>
+          <div><small>SONIC / WORKSPACE</small><strong>{({ source: 'DOWNLOAD', progress: 'LIVE PROGRESS', queue: 'QUEUE MANAGER', downloads: 'YOUR LIBRARY', settings: 'SYSTEM SETTINGS' })[activeSection] || 'WORKSPACE'}</strong></div>
+          <span className="ribbon-index">{({ source: '01', progress: '02', queue: '03', downloads: '04', settings: '05' })[activeSection]}</span>
+        </div>}
 
         <section className="download-panel" id="source" aria-label="Sonic Downloader">
           <div className="panel-header">
@@ -1303,6 +1324,13 @@ const Downloader = () => {
       <p className="progress-footnote">{isAndroidApp ? 'Live on-device yt-dlp progress. Files are saved to Downloads/Sonic.' : 'Live yt-dlp preparation progress. Your browser manages the final file transfer.'}</p>
             </section>
           )}
+          {!showProgress && isAndroidApp && <section id="progress" className="progress-empty-panel" aria-label="Download progress">
+            <div className="empty-progress-orbit" aria-hidden="true"><span /><i>◌</i></div>
+            <span className="panel-kicker">PIPELINE STANDING BY</span>
+            <h2>No active download</h2>
+            <p>Your live progress and recovery controls will appear here when a download starts.</p>
+            <button type="button" className="neon-button neon-button--primary" onClick={() => navigateTo('source')}>CHOOSE A VIDEO <span aria-hidden="true">↗</span></button>
+          </section>}
         </section>
 
         <section className="workspace-panel" id="queue" aria-label="Download queue">
