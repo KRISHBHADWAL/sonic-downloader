@@ -2,7 +2,9 @@ const CACHE_NAME = 'sonic-app-shell-v1';
 const APP_SHELL = [
   './',
   './manifest.json',
-  './sonic-pwa-icon.svg'
+  './sonic-pwa-icon.svg',
+  './sonic-pwa-icon-192.png',
+  './sonic-pwa-icon-512.png'
 ];
 
 self.addEventListener('install', event => {
