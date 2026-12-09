@@ -195,6 +195,12 @@ Open **http://127.0.0.1:5173** after the API and frontend report that they are r
 
 </details>
 
+## 📱 Standalone Android app
+
+The native Android app runs yt-dlp, QuickJS, and FFmpeg on the phone itself. It does not need the desktop app, a computer, or a local server. The phone needs an internet connection to fetch media. It can download supported public video URLs as video up to 1080p or MP3, keep SoundCloud music downloads limited to uploader-enabled original files, accept links shared from other apps, and save files to `Downloads/Sonic`.
+
+Playlist import, subtitle handling, format inspection, queue/history features, and pre-checking SoundCloud original availability are not part of this first Android version. Some sources can still reject requests or require sign-in. See [the Android guide](android/README.md) for build/install steps, supported devices, and licensing.
+
 ## 🖥️ Desktop application
 
 The desktop app uses the same frontend and backend as the browser version, with native save dialogs and a small local file library.

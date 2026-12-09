@@ -28,3 +28,4 @@ yarn-error.log*
 
 # Electron packaged desktop builds
 release/
+\n# Android local build output\nandroid/.gradle/\nandroid/local.properties\nandroid/**/build/\n
