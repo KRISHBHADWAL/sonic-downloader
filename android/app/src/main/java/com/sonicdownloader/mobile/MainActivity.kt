@@ -42,6 +42,9 @@ class MainActivity : Activity() {
         } catch (error: YoutubeDLException) {
             android.widget.Toast.makeText(this, "Media engine could not start: ${error.message}", android.widget.Toast.LENGTH_LONG).show()
         }
+        if (TorrentTaskStore.list(this).any { it.status == "queued" || it.status == "downloading" }) {
+            runCatching { startForegroundService(Intent(this, TorrentDownloadService::class.java)) }
+        }
 
         api = LocalApiServer(this)
         try {
@@ -184,6 +187,34 @@ class MainActivity : Activity() {
         fun listManagedDownloads(): String = runCatching { ManagedDownloadStore.serialized(this@MainActivity) }.getOrDefault("[]")
 
         @JavascriptInterface
+        fun listTorrents(): String = runCatching { TorrentTaskStore.serialized(this@MainActivity) }.getOrDefault("[]")
+
+        @JavascriptInterface
+        fun enqueueTorrent(source: String): String = runCatching {
+            val value = source.trim()
+            require(value.startsWith("magnet:", true) || URL(value).protocol in setOf("http", "https")) { "Enter a magnet link or torrent URL." }
+            TorrentDownloadService.enqueue(this@MainActivity, value)
+            JSONObject().put("ok", true).toString()
+        }.getOrElse { JSONObject().put("ok", false).put("error", it.message ?: "Could not add that torrent.").toString() }
+
+        @JavascriptInterface
+        fun controlTorrent(id: String, action: String): Boolean = runCatching {
+            require(id.matches(Regex("[A-Fa-f0-9-]{36}")))
+            TorrentDownloadService.control(this@MainActivity, id, action)
+            true
+        }.getOrDefault(false)
+
+        @JavascriptInterface
+        fun openDownloadBrowser(url: String = ""): Boolean = runCatching {
+            runOnUiThread {
+                val intent = Intent(this@MainActivity, DownloadBrowserActivity::class.java)
+                if (url.isNotBlank()) intent.putExtra(DownloadBrowserActivity.EXTRA_URL, url)
+                startActivity(intent)
+            }
+            true
+        }.getOrDefault(false)
+
+        @JavascriptInterface
         fun enqueueManagedDownload(url: String, filename: String, scheduledAt: Long): String = runCatching {
             val id = ManagedDownloadStore.add(this@MainActivity, url, filename, scheduledAt)
             DirectDownloadService.start(this@MainActivity, id)
@@ -259,3 +290,4 @@ class MainActivity : Activity() {
         else -> "application/octet-stream"
     }
 }
+
