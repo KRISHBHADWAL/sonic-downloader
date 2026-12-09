@@ -52,6 +52,38 @@
   padding-bottom: 22px;
 }
 
+.topbar-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 14px;
+}
+
+.pwa-install-button {
+  border: 1px solid rgba(101, 242, 255, 0.42);
+  border-radius: 999px;
+  background: rgba(36, 178, 209, 0.1);
+  padding: 10px 14px;
+  color: #a3fbff;
+  font-family: "SFMono-Regular", Consolas, monospace;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  cursor: pointer;
+}
+
+.pwa-install-button:hover {
+  background: rgba(36, 178, 209, 0.2);
+  box-shadow: 0 0 18px rgba(48, 221, 255, 0.16);
+}
+
+.pwa-install-hint {
+  width: min(1120px, 100%);
+  margin: 12px auto 0;
+  color: #a3fbff;
+  font-size: 13px;
+}
+
 .brand {
   display: inline-flex;
   align-items: center;
@@ -1232,6 +1264,17 @@
   color: #e7f3ff;
   background: #111a2e;
 }
+.mobile-token-setting { display: grid; gap: 6px; }
+.mobile-token-setting input {
+  min-width: 0;
+  border: 1px solid rgba(132, 160, 196, 0.24);
+  border-radius: 7px;
+  padding: 9px;
+  color: #e7f3ff;
+  background: #111a2e;
+}
+.mobile-token-setting input:focus { outline: 1px solid rgba(101, 242, 255, 0.65); border-color: rgba(101, 242, 255, 0.55); }
+.mobile-token-setting small { color: var(--muted); font-size: 10px; line-height: 1.4; }
 .notification-setting { grid-column: 1 / -1; display: flex; align-items: center; gap: 9px; }
 .desktop-roadmap-link { display: inline-block; margin-top: 10px; text-decoration: none; }
 @media (max-width: 640px) {

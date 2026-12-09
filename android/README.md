@@ -1,34 +1,41 @@
 # SONIC for Android
 
-This is the standalone Android app. The yt-dlp engine, QuickJS runtime, and FFmpeg run inside the installed app on the phone. The computer based React, Express, Python, and PWA setup is not needed.
+SONIC Android packages the browser interface and a local media API inside one app. The React screen, yt-dlp, QuickJS, and FFmpeg run on the phone; the app starts a loopback-only server for its own WebView. No computer, Node.js server, or pairing code is needed after installation.
 
 ## Features
 
-- Download a public media URL as video (up to 1080p where available) or MP3 audio.
-- SoundCloud audio mode only asks yt-dlp for the uploader-enabled original download; it does not fall back to stream capture.
-- Uses yt-dlp's Android package with bundled QuickJS for YouTube extraction and FFmpeg for audio conversion and format merging.
-- Saves completed files to `Downloads/Sonic`.
-- Accepts shared links from other apps through Android's Share menu.
-- Supports arm64 phones and x86_64 Android emulators; Android 10 (API 29) or newer.
+- Browser interface for video and SoundCloud audio, including link inspection, available formats, and original-download availability checks.
+- YouTube and SoundCloud playlist scanning with item selection and batch queue management.
+- Resolution and frame-rate selection, audio extraction formats, video container selection, and subtitle embedding.
+- Persistent queue, retry/cancel controls, download history, saved-file library, and download notifications.
+- Downloads saved to the phone's `Downloads/Sonic` folder. SoundCloud audio uses only the uploader-enabled original download; it never falls back to stream capture.
+- Android share-sheet link intake; Android 10 (API 29) or newer; arm64 phones and x86_64 emulators.
 
-The phone still needs an internet connection to retrieve the media. Private, login-protected, region-restricted, or otherwise unavailable sources can fail; yt-dlp cannot guarantee that every supported site will work at all times. Playlist, subtitles, format inspection, queue management, and pre-download SoundCloud original-file validation from the desktop app are not included in this first Android version. A SoundCloud track without an enabled original download fails rather than falling back to its stream.
+The phone needs an internet connection to retrieve media. Private, login-protected, region-restricted, or otherwise unavailable sources can fail, and yt-dlp support can change when media sites change. YouTube, Instagram, Snapchat, and SoundCloud are accepted according to the browser app's URL rules.
 
 ## Build
 
-Open this `android` directory in Android Studio, or run the Gradle wrapper from this directory. Install Android SDK Platform 36 and use JDK 17 or newer (Gradle 8.13 is pinned by the wrapper).
+After changing the React app, copy its fresh production bundle into Android assets:
+
+```powershell
+npm run mobile:android:assets
+```
+
+Then build from this directory using Android SDK Platform 36 and JDK 17 or newer (Gradle 8.13 is pinned):
 
 ```powershell
 ./gradlew.bat assembleDebug
 ```
 
-Gradle creates a separate APK per architecture under `app/build/outputs/apk/debug/`. Use the `arm64-v8a` APK for most current Android phones. The APK includes native Python, QuickJS, and FFmpeg libraries, so it is much larger than the web app. `android/local.properties` is a machine-local SDK path and is intentionally not committed.
+The APKs are written to `app/build/outputs/apk/debug/`. Use `app-arm64-v8a-debug.apk` for most current Android phones. The APK includes native Python, QuickJS, and FFmpeg libraries, so it is substantially larger than the web bundle. `android/local.properties` is a machine-local SDK path and is not committed.
 
-To install a built APK with Android Debug Bridge:
+To install and launch on a connected phone or running emulator:
 
 ```powershell
-adb install app/build/outputs/apk/debug/app-arm64-v8a-debug.apk
+adb install -r app/build/outputs/apk/debug/app-arm64-v8a-debug.apk
+adb shell monkey -p com.sonicdownloader.mobile 1
 ```
 
 ## Licensing
 
-The bundled `youtubedl-android` and FFmpeg modules are distributed under GPL-3.0. Their source is available from [yausername/youtubedl-android](https://github.com/yausername/youtubedl-android), version 0.18.1. This Android module is provided under the same license; see [LICENSE](LICENSE). Keep the corresponding source and notices available when distributing APKs.
+The bundled `youtubedl-android` and FFmpeg modules are distributed under GPL-3.0. Their source is available from [yausername/youtubedl-android](https://github.com/yausername/youtubedl-android), version 0.18.1. NanoHTTPD is distributed under BSD-3-Clause. This Android module is provided under GPL-3.0; see [LICENSE](LICENSE). Keep the corresponding source and notices available when distributing APKs.

@@ -1,0 +1,33 @@
+{
+  "id": "./",
+  "short_name": "SONIC",
+  "name": "SONIC Downloader",
+  "description": "A local-first video and SoundCloud downloader.",
+  "icons": [
+    {
+      "src": "sonic-pwa-icon.svg",
+      "type": "image/svg+xml",
+      "sizes": "any",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "sonic-pwa-icon-192.png",
+      "type": "image/png",
+      "sizes": "192x192",
+      "purpose": "any"
+    },
+    {
+      "src": "sonic-pwa-icon-512.png",
+      "type": "image/png",
+      "sizes": "512x512",
+      "purpose": "any maskable"
+    }
+  ],
+  "start_url": ".",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "theme_color": "#070812",
+  "background_color": "#070812",
+  "categories": ["video", "music", "utilities"]
+}

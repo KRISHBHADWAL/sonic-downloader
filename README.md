@@ -195,11 +195,31 @@ Open **http://127.0.0.1:5173** after the API and frontend report that they are r
 
 </details>
 
-## 📱 Standalone Android app
+### Standalone Android app
 
-The native Android app runs yt-dlp, QuickJS, and FFmpeg on the phone itself. It does not need the desktop app, a computer, or a local server. The phone needs an internet connection to fetch media. It can download supported public video URLs as video up to 1080p or MP3, keep SoundCloud music downloads limited to uploader-enabled original files, accept links shared from other apps, and save files to `Downloads/Sonic`.
+For a phone-only install with no computer or local server, use the native app in [`android/`](android/README.md). It bundles yt-dlp, QuickJS, and FFmpeg and saves downloads directly in the phone's `Downloads/Sonic` folder. Build instructions and platform limits are in the Android guide.
 
-Playlist import, subtitle handling, format inspection, queue/history features, and pre-checking SoundCloud original availability are not part of this first Android version. Some sources can still reject requests or require sign-in. See [the Android guide](android/README.md) for build/install steps, supported devices, and licensing.
+### Install SONIC on a phone over your home Wi-Fi
+
+SONIC can run as an installable PWA on Android and iPhone while the media engine stays on your Windows computer. Both devices must be on the same trusted Wi-Fi network. The local HTTPS certificate must be trusted by the phone before its browser will install the app or connect to the API.
+
+1. From the repository root, create a private local certificate authority and a server certificate for the computer's current Wi-Fi address:
+
+   ```powershell
+   npm run mobile:setup
+   ```
+
+2. Transfer **only** `.local-tls/sonic-mobile-ca.cer` to your phone using USB, AirDrop, or another trusted method. Install it as a trusted CA certificate in the phone's settings. On iPhone, after installing the profile, enable it under **Settings → General → About → Certificate Trust Settings**. Android settings labels vary by manufacturer; choose the option to install a CA certificate. Keep `.local-tls/sonic-mobile-ca.key.pem` private and on this computer.
+3. Start the production PWA and its protected local API:
+
+   ```powershell
+   npm run mobile:start
+   ```
+
+   The terminal prints the phone URL and a temporary API pairing code. Enter that code in **SETTINGS & DESKTOP OPTIONS → PHONE API PAIRING CODE** on the phone. The code changes every time mobile mode starts.
+4. Open the printed `https://<computer-wi-fi-address>:5173` link on your phone. On Android, choose **INSTALL APP** when offered. On iPhone, use Safari's **Share → Add to Home Screen**.
+
+Mobile mode binds the local services to the computer's Wi-Fi interfaces and protects API requests with the temporary pairing code. Use it only on a trusted network. If the computer's Wi-Fi address changes, run `npm run mobile:setup` again. Press **Ctrl+C** in the terminal to stop mobile mode.
 
 ## 🖥️ Desktop application
 

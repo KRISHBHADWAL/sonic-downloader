@@ -8,6 +8,9 @@ node_modules/
 /dist/
 /coverage/
 .vitest/
+android/.gradle/
+android/local.properties
+android/**/build/
 
 # runtime downloads and logs
 backend/downloads/
@@ -28,4 +31,4 @@ yarn-error.log*
 
 # Electron packaged desktop builds
 release/
-\n# Android local build output\nandroid/.gradle/\nandroid/local.properties\nandroid/**/build/\n
+/.local-tls/

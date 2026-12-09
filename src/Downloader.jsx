@@ -7,7 +7,22 @@ import './Downloader.css';
 function getDesktopBridge() {
   return typeof window !== 'undefined' ? window.sonicDesktop || null : null;
 }
-const DEFAULT_API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:4000';
+function getAndroidBridge() {
+  return typeof window !== 'undefined' ? window.sonicAndroidDownloads || null : null;
+}
+const isAndroidApp = Boolean(getAndroidBridge());
+const DEFAULT_API_BASE_URL = import.meta.env.VITE_API_BASE_URL || (() => {
+  if (isAndroidApp) return 'http://127.0.0.1:47631';
+  if (typeof window === 'undefined' || ['127.0.0.1', 'localhost'].includes(window.location.hostname)) {
+    return 'http://127.0.0.1:4000';
+  }
+  return window.location.protocol + '//' + window.location.hostname + ':4000';
+})();
+
+function readBrowserApiToken() {
+  try { return window.localStorage.getItem('sonicApiToken') || ''; }
+  catch { return ''; }
+}
 
 function awaitErrorMessage(error) {
   if (error && error.response && error.response.data && error.response.data.error) return error.response.data.error;
@@ -32,6 +47,12 @@ function notifyIfEnabled(enabled, title, body) {
     } catch {
       // A notification failure must not change the download result.
     }
+    return;
+  }
+
+  const android = getAndroidBridge();
+  if (android && typeof android.notify === 'function') {
+    try { android.notify(title, body); } catch { /* Notification errors do not affect a download. */ }
     return;
   }
 
@@ -161,14 +182,55 @@ const Downloader = () => {
   const [desktopLibrarySearch, setDesktopLibrarySearch] = useState('');
   const [desktopLibrarySort, setDesktopLibrarySort] = useState('newest');
   const isDesktop = typeof window !== 'undefined' && Boolean(window.sonicDesktop && window.sonicDesktop.isDesktop);
+  const [installPrompt, setInstallPrompt] = useState(null);
+  const [pwaInstallHint, setPwaInstallHint] = useState('');
+  const isAppleMobile = typeof navigator !== 'undefined' &&
+    (/iPhone|iPad|iPod/.test(navigator.userAgent) ||
+      (navigator.userAgent.includes('Macintosh') && navigator.maxTouchPoints > 1));
+  const isPwaInstalled = typeof window !== 'undefined' &&
+    ((typeof window.matchMedia === 'function' && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true);
   const [desktopApiToken, setDesktopApiToken] = useState('');
+  const [browserApiToken, setBrowserApiToken] = useState(readBrowserApiToken);
   const [desktopApiConfigReady, setDesktopApiConfigReady] = useState(!isDesktop);
   const [desktopApiConfigError, setDesktopApiConfigError] = useState('');
   const desktopBridge = getDesktopBridge();
   const API_BASE_URL = (desktopBridge && desktopBridge.apiBaseUrl) || DEFAULT_API_BASE_URL;
-  const API_HEADERS = desktopApiToken ? { 'X-Sonic-API-Token': desktopApiToken } : {};
+  const API_TOKEN_VALUE = desktopApiToken || browserApiToken;
+  const androidApiToken = isAndroidApp && typeof window.sonicAndroidDownloads.getApiToken === 'function'
+    ? window.sonicAndroidDownloads.getApiToken() : '';
+  const API_HEADERS = API_TOKEN_VALUE || androidApiToken
+    ? { 'X-Sonic-API-Token': API_TOKEN_VALUE || androidApiToken } : {};
   const desktopApiReady = !isDesktop || desktopApiConfigReady;
   const desktopBackendReady = !isDesktop || (desktopApiReady && Boolean(desktopRuntime && desktopRuntime.ready));
+
+  useEffect(() => {
+    if (isDesktop || typeof window === 'undefined') return undefined;
+    const handleInstallAvailable = event => {
+      event.preventDefault();
+      setInstallPrompt(event);
+    };
+    const handleInstalled = () => {
+      setInstallPrompt(null);
+      setPwaInstallHint('SONIC is installed on this device.');
+    };
+    window.addEventListener('beforeinstallprompt', handleInstallAvailable);
+    window.addEventListener('appinstalled', handleInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', handleInstallAvailable);
+      window.removeEventListener('appinstalled', handleInstalled);
+    };
+  }, [isDesktop]);
+
+  async function installPwa() {
+    if (!installPrompt) {
+      setPwaInstallHint('In Safari, tap Share, then choose Add to Home Screen.');
+      return;
+    }
+    await installPrompt.prompt();
+    const choice = await installPrompt.userChoice;
+    if (choice.outcome === 'accepted') setPwaInstallHint('SONIC is being installed on this device.');
+    setInstallPrompt(null);
+  }
   const [resolution, setResolution] = useState('');
   const [fps, setFps] = useState('Any');
   const [formats, setFormats] = useState([]);
@@ -208,6 +270,7 @@ const Downloader = () => {
   const [queuePaused, setQueuePaused] = useState(false);
   const [queueNativeSaveOpen, setQueueNativeSaveOpen] = useState(false);
   const [loadingPlaylist, setLoadingPlaylist] = useState(false);
+  const [engineUpdating, setEngineUpdating] = useState(false);
   const [playlistInfo, setPlaylistInfo] = useState(null);
   const [playlistSelected, setPlaylistSelected] = useState([]);
   const queueRef = useRef(queue);
@@ -221,6 +284,16 @@ const Downloader = () => {
   const playlistControllerRef = useRef(null);
 
   const refreshDesktopLibrary = async () => {
+    const android = getAndroidBridge();
+    if (android && typeof android.listSavedDownloads === 'function') {
+      try {
+        const items = JSON.parse(android.listSavedDownloads());
+        if (componentMountedRef.current) setDesktopLibrary(Array.isArray(items) ? items : []);
+      } catch {
+        if (componentMountedRef.current) setDesktopLibrary([]);
+      }
+      return;
+    }
     const bridge = typeof window !== 'undefined' ? window.sonicDesktop : null;
     if (!bridge || typeof bridge.listSavedDownloads !== 'function') return;
     try {
@@ -370,6 +443,8 @@ const Downloader = () => {
   };
 
   const readClipboardText = async () => {
+    const android = getAndroidBridge();
+    if (android && typeof android.readClipboard === 'function') return android.readClipboard();
     const bridge = getDesktopBridge();
     if (bridge && typeof bridge.readClipboard === 'function') {
       return bridge.readClipboard();
@@ -446,6 +521,28 @@ const Downloader = () => {
       return;
     }
     addQueueUrls(playlistSelected, playlistInfo.mode);
+  };
+
+  const updateMediaEngine = async () => {
+    if (engineUpdating) return;
+    setEngineUpdating(true);
+    setVariant('info');
+    setMessage('Checking for a newer yt-dlp engine on this phone…');
+    try {
+      const response = await axios.post(API_BASE_URL + '/engine-update', {}, {
+        timeout: 600000,
+        headers: API_HEADERS
+      });
+      setVariant('success');
+      setMessage(response.data && response.data.updated
+        ? 'Media engine updated to ' + response.data.version + '.'
+        : 'Media engine is already current' + (response.data && response.data.version ? ' (' + response.data.version + ')' : '') + '.');
+    } catch (error) {
+      setVariant('danger');
+      setMessage(await errorMessage(error));
+    } finally {
+      setEngineUpdating(false);
+    }
   };
 
   const processQueue = async () => {
@@ -638,6 +735,13 @@ const Downloader = () => {
       setMessage('Native desktop notifications are enabled. Your operating system may control whether they are displayed.');
       return;
     }
+    if (isAndroidApp && window.sonicAndroidDownloads && typeof window.sonicAndroidDownloads.requestNotifications === 'function') {
+      window.sonicAndroidDownloads.requestNotifications();
+      setPreferences(current => ({ ...current, notifications: true }));
+      setVariant('info');
+      setMessage('Android notifications are enabled. Allow the permission prompt if Android displays one.');
+      return;
+    }
     if (typeof Notification === 'undefined') {
       setVariant('warning');
       setMessage('Desktop notifications are not supported by this browser.');
@@ -822,14 +926,14 @@ const Downloader = () => {
         downloadedAt: completedAt
       }, ...current.filter(item => item.url !== url.trim())].slice(0, 100));
       setDownloadProgress(100);
-      setDownloadStage(isDesktop ? 'File saved to your selected location' : 'File ready — browser download started');
+      setDownloadStage(isDesktop ? 'File saved to your selected location' : isAndroidApp ? 'File saved to Downloads/Sonic' : 'File ready — browser download started');
       setDownloadComplete(true);
       setVariant(delivery && delivery.libraryWarning ? 'warning' : 'success');
       setMessage(delivery && delivery.libraryWarning
         ? delivery.libraryWarning
         : isDesktop
           ? 'Your file was saved to the location you selected.'
-          : 'Your file is ready. Check your browser download manager for the transfer.');
+          : isAndroidApp ? 'Your file was saved to Downloads/Sonic on this phone.' : 'Your file is ready. Check your browser download manager for the transfer.');
       notifyIfEnabled(
         preferences.notifications,
         'Sonic Downloader',
@@ -869,8 +973,17 @@ const Downloader = () => {
             <small>MEDIA EXTRACTION SYSTEM</small>
           </span>
         </a>
-        <div className="system-status"><span className="status-dot" /> LOCAL NODE <span className="status-divider">/</span> ONLINE</div>
+        <div className="topbar-actions">
+          {!isDesktop && !isPwaInstalled && (installPrompt || isAppleMobile) && (
+            <button type="button" className="pwa-install-button" onClick={installPwa}>
+              {isAppleMobile ? 'HOW TO INSTALL' : 'INSTALL APP'}
+            </button>
+          )}
+          <div className="system-status"><span className="status-dot" /> LOCAL NODE <span className="status-divider">/</span> ONLINE</div>
+        </div>
       </header>
+
+      {pwaInstallHint && <p className="pwa-install-hint" role="status">{pwaInstallHint}</p>}
 
       <main className="page-content">
         <section className="hero">
@@ -1120,7 +1233,7 @@ const Downloader = () => {
                 <span>{downloadStage || 'Waiting for media engine'}</span>
                 <span className="progress-live">{loadingDownload ? 'LIVE' : downloadComplete ? 'COMPLETE' : 'IDLE'}</span>
               </div>
-              <p className="progress-footnote">Live yt-dlp preparation progress. Your browser manages the final file transfer.</p>
+      <p className="progress-footnote">{isAndroidApp ? 'Live on-device yt-dlp progress. Files are saved to Downloads/Sonic.' : 'Live yt-dlp preparation progress. Your browser manages the final file transfer.'}</p>
             </section>
           )}
         </section>
@@ -1189,12 +1302,14 @@ const Downloader = () => {
           </div>
           <p className="workspace-note">{queueNativeSaveOpen
             ? 'Sonic is saving the prepared file to your selected desktop location. If the Save As dialog is still open, use its Cancel button; after choosing a destination, let the local file transfer finish.'
-            : 'Queue jobs run one at a time. In the desktop app, each item opens a native save dialog and successful saves appear in the local file library. In the web app, the browser download manager controls the save location.'}</p>
+            : isAndroidApp
+              ? 'Queue items run one at a time. Each completed file is saved on this phone in Downloads/Sonic.'
+              : 'Queue jobs run one at a time. In the desktop app, each item opens a native save dialog and successful saves appear in the local file library. In the web app, the browser download manager controls the save location.'}</p>
         </section>
 
         <section className="workspace-panel" aria-label="Download history">
           <div className="workspace-heading">
-            <div><span className="panel-kicker">05 / DOWNLOAD HISTORY</span><h2>Recent download hand-offs</h2></div>
+            <div><span className="panel-kicker">05 / DOWNLOAD HISTORY</span><h2>{isAndroidApp ? 'Recent downloads' : 'Recent download hand-offs'}</h2></div>
             <span className="panel-chip">{history.length} SAVED</span>
           </div>
           {history.length ? (
@@ -1206,13 +1321,13 @@ const Downloader = () => {
                 </div>
               ))}
             </div>
-          ) : <p className="workspace-empty">Completed queue items handed to the browser appear here. This history does not scan or verify files in your Downloads folder.</p>}
+          ) : <p className="workspace-empty">{isAndroidApp ? 'Completed downloads saved on this phone will appear here.' : 'Completed queue items handed to the browser appear here. This history does not scan or verify files in your Downloads folder.'}</p>}
           {history.length > 0 && <button type="button" className="text-button" onClick={() => setHistory([])}>CLEAR HISTORY</button>}
 
-          {isDesktop && (
+          {(isDesktop || isAndroidApp) && (
             <section className="desktop-library" aria-label="Saved files on this computer">
               <div className="workspace-heading">
-                <div><span className="panel-kicker">NATIVE FILE LIBRARY</span><h3>Saved on this computer</h3></div>
+                <div><span className="panel-kicker">NATIVE FILE LIBRARY</span><h3>{isAndroidApp ? 'Saved on this phone' : 'Saved on this computer'}</h3></div>
                 <button type="button" className="text-button" onClick={refreshDesktopLibrary}>REFRESH</button>
               </div>
               {desktopLibrary.length > 0 && (
@@ -1249,19 +1364,22 @@ const Downloader = () => {
                         disabled={item.exists === false}
                         onClick={async () => {
                           try {
-                            await window.sonicDesktop.showSavedDownload(item.id);
+                            if (isAndroidApp) window.sonicAndroidDownloads.openSavedDownload(item.id);
+                            else await window.sonicDesktop.showSavedDownload(item.id);
                           } catch (error) {
                             setVariant('warning');
                             setMessage(error && error.message ? error.message : 'Could not show that saved file.');
                           }
                         }}
-                      >SHOW IN FOLDER</button>
+                      >{isAndroidApp ? 'OPEN FILE' : 'SHOW IN FOLDER'}</button>
                       <button
                         type="button"
                         className="text-button queue-error"
                         onClick={async () => {
                           try {
-                            const result = await window.sonicDesktop.deleteSavedDownload(item.id);
+                            const result = isAndroidApp
+                              ? JSON.parse(window.sonicAndroidDownloads.deleteSavedDownload(item.id))
+                              : await window.sonicDesktop.deleteSavedDownload(item.id);
                             if (!componentMountedRef.current) return;
                             if (result && !result.cancelled) {
                               setDesktopLibrary(current => current.filter(saved => saved.id !== item.id));
@@ -1282,14 +1400,42 @@ const Downloader = () => {
                 </div>
               ) : desktopLibrary.length > 0 ? (
                 <p className="workspace-empty">No saved files match that search.</p>
-              ) : <p className="workspace-empty">Files saved through the desktop app will appear here. The web app cannot read your computer's Downloads folder.</p>}
+              ) : <p className="workspace-empty">{isAndroidApp ? 'Files in Downloads/Sonic on this phone will appear here.' : 'Files saved through the desktop app will appear here. The web app cannot read your computer\'s Downloads folder.'}</p>}
             </section>
           )}
         </section>
 
         <details className="workspace-panel settings-panel">
-          <summary>SETTINGS & DESKTOP OPTIONS</summary>
+            <summary>{isAndroidApp ? 'DOWNLOAD SETTINGS' : 'SETTINGS & DESKTOP OPTIONS'}</summary>
           <div className="settings-grid">
+            {!isAndroidApp && <label htmlFor="mobile-api-token">PHONE API PAIRING CODE</label>}
+            {!isAndroidApp && (
+            <div className="mobile-token-setting">
+              <input
+                id="mobile-api-token"
+                type="password"
+                value={browserApiToken}
+                onChange={event => {
+                  const value = event.target.value;
+                  setBrowserApiToken(value);
+                  try {
+                    if (value) window.localStorage.setItem('sonicApiToken', value);
+                    else window.localStorage.removeItem('sonicApiToken');
+                  } catch { /* Continue with the in-memory token if storage is unavailable. */ }
+                }}
+                autoComplete="off"
+                spellCheck="false"
+                placeholder="Only needed for phone access"
+              />
+              <small>Enter the temporary code shown by the mobile server terminal.</small>
+            </div>
+            )}
+            {isAndroidApp && <>
+              <label htmlFor="android-engine-update">ON-DEVICE YT-DLP ENGINE</label>
+              <button id="android-engine-update" className="neon-button neon-button--primary" type="button" onClick={updateMediaEngine} disabled={engineUpdating}>
+                {engineUpdating ? 'CHECKING ENGINE…' : 'CHECK FOR ENGINE UPDATE'}
+              </button>
+            </>}
             <label htmlFor="default-resolution">DEFAULT VIDEO QUALITY</label>
             <select id="default-resolution" value={preferences.defaultResolution} onChange={event => setPreferences(current => ({ ...current, defaultResolution: event.target.value }))}>
               <option value="480">480p</option>
@@ -1326,7 +1472,7 @@ const Downloader = () => {
             </select>
             <label className="notification-setting" htmlFor="queue-notifications">
               <input id="queue-notifications" type="checkbox" checked={Boolean(preferences.notifications)} onChange={event => enableNotifications(event.target.checked)} />
-              ENABLE DESKTOP NOTIFICATIONS
+              {isAndroidApp ? 'ENABLE DOWNLOAD NOTIFICATIONS' : 'ENABLE DESKTOP NOTIFICATIONS'}
             </label>
           </div>
           <p className="workspace-note">Output preferences apply to direct video downloads and the queue. Audio extraction and subtitle embedding require FFmpeg to be installed alongside yt-dlp. Subtitle choices come from the current video for direct downloads and from each queue item's own metadata. Preferences, queue state and browser hand-off history are saved locally. In the desktop app, the native library lists files saved through its save dialog; it does not scan other folders.</p>

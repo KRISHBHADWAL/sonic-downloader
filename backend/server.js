@@ -1,5 +1,6 @@
 const express = require('express');
 const { spawn, spawnSync } = require('child_process');
+const https = require('https');
 const { randomUUID, timingSafeEqual } = require('crypto');
 const cors = require('cors');
 const fs = require('fs');
@@ -87,7 +88,13 @@ function createApiTokenMiddleware(token) {
 
 app.disable('x-powered-by');
 app.use(cors({ origin: process.env.CORS_ORIGIN || 'http://127.0.0.1:5173' }));
-app.use(createApiTokenMiddleware(API_TOKEN));
+const requireApiToken = createApiTokenMiddleware(API_TOKEN);
+app.use((req, res, next) => {
+  // The download ticket is a random, single-use capability so native browser
+  // attachment downloads do not need a custom header.
+  if (req.method === 'GET' && /^\/download\/[0-9a-f-]+$/i.test(req.path)) return next();
+  return requireApiToken(req, res, next);
+});
 app.use(express.json({ limit: '16kb' }));
 app.use(express.urlencoded({ extended: false, limit: '16kb' }));
 
@@ -800,8 +807,14 @@ app.use((err, _req, res, _next) => {
 });
 
 if (require.main === module) {
-  app.listen(PORT, HOST, () => {
-    console.log('Sonic Downloader API listening on http://' + HOST + ':' + PORT);
+  const keyFile = process.env.SONIC_TLS_KEY_FILE;
+  const certificateFile = process.env.SONIC_TLS_CERT_FILE;
+  const server = keyFile && certificateFile
+    ? https.createServer({ key: fs.readFileSync(keyFile), cert: fs.readFileSync(certificateFile) }, app)
+    : app;
+  server.listen(PORT, HOST, () => {
+    const protocol = keyFile && certificateFile ? 'https' : 'http';
+    console.log('Sonic Downloader API listening on ' + protocol + '://' + HOST + ':' + PORT);
     startDownloadCleanup();
   });
 }
