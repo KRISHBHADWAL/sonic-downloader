@@ -282,6 +282,21 @@ function isSoundCloudOriginalDownloadAvailable(info) {
   ));
 }
 
+function isSoundCloudPremium(info) {
+  if (!info) return false;
+  const availability = String(info.availability || '').toLowerCase();
+  const description = String(info.description || '');
+  const title = String(info.title || '');
+  return info.policy === 'BLOCK'
+    || ['premium_only', 'subscriber_only', 'needs_auth', 'private'].includes(availability)
+    || /\bgo\+(?:\s|$)|\b(?:premium\s+only|subscribers?\s+only|subscription\s+required)\b/i.test(title + ' ' + description);
+}
+
+function isSoundCloudStreamAvailable(info) {
+  if (!info || isSoundCloudPremium(info) || !Array.isArray(info.formats)) return false;
+  return info.formats.some(format => format && typeof format.acodec === 'string' && format.acodec !== 'none');
+}
+
 function getSoundCloudCookieArgs() {
   const configuredPath = process.env.SOUNDCLOUD_COOKIES_FILE;
   if (!configuredPath || !configuredPath.trim()) return [];
@@ -674,6 +689,8 @@ app.post('/music-info', async (req, res) => {
         thumbnail: info.thumbnail || null,
         permalink: info.webpage_url || checked.url,
         downloadAvailable: isSoundCloudOriginalDownloadAvailable(info),
+        streamDownloadAvailable: isSoundCloudStreamAvailable(info),
+        premiumOnly: isSoundCloudPremium(info),
         originalFormat: originalFormat
           ? { ext: originalFormat.ext || null, filesize: originalFormat.filesize || null }
           : null
@@ -692,6 +709,10 @@ app.post('/music-download', async (req, res) => {
   try { cookieArgs = getSoundCloudCookieArgs(); }
   catch (error) { return res.status(500).json({ error: error.message }); }
 
+  const source = req.body && req.body.source === 'stream' ? 'stream' : 'original';
+  const audioFormat = String((req.body && req.body.audioFormat) || 'mp3').toLowerCase();
+  if (!['mp3', 'm4a', 'opus'].includes(audioFormat)) return res.status(400).json({ error: 'Choose a supported audio format.' });
+
   res.status(200).set({
     'Content-Type': 'text/event-stream; charset=utf-8',
     'Cache-Control': 'no-cache, no-transform',
@@ -699,23 +720,33 @@ app.post('/music-download', async (req, res) => {
     'X-Accel-Buffering': 'no'
   });
   if (typeof res.flushHeaders === 'function') res.flushHeaders();
-  sendSseEvent(res, 'progress', { percent: 0, stage: 'Checking SoundCloud download permission' });
+  sendSseEvent(res, 'progress', { percent: 0, stage: source === 'stream' ? 'Preparing available SoundCloud audio' : 'Checking SoundCloud download permission' });
 
-  runYtDlp([
+  const downloadArgs = [
     ...cookieArgs,
     '--no-playlist',
     '--no-warnings',
-    '--newline',
-    '--format', 'download',
+    '--newline'
+  ];
+  if (source === 'stream') {
+    downloadArgs.push('--extract-audio', '--audio-format', audioFormat, '--audio-quality', '0', '--embed-metadata', '--embed-thumbnail', '--format', 'bestaudio/best');
+  } else {
+    downloadArgs.push('--format', 'download');
+  }
+  downloadArgs.push(
     '--output', '%(title).150B [%(id)s].%(ext)s',
     '--print', 'after_move:SONIC_OUTPUT:%(filepath)s',
     checked.url
-  ], res, stdout => {
+  );
+
+  runYtDlp(downloadArgs, res, stdout => {
     return { downloadPath: parseYtDlpOutputPath(stdout) };
   }, {
     streamEvents: true,
-    progressStage: 'Downloading original audio',
-    failureMessage: 'SoundCloud did not provide an original downloadable file for this track. The uploader must enable downloads, and you may need to configure your own signed-in SoundCloud session.',
+    progressStage: source === 'stream' ? 'Downloading and converting SoundCloud audio' : 'Downloading original audio',
+    failureMessage: source === 'stream'
+      ? 'SoundCloud did not provide downloadable audio for this public track. Premium, private, or restricted tracks are not supported.'
+      : 'SoundCloud did not provide an original downloadable file for this track. The uploader must enable downloads, and you may need to configure your own signed-in SoundCloud session.',
     onProgress: progress => {
       sendSseEvent(res, 'progress', { percent: progress.percent, stage: progress.stage });
     }
@@ -875,4 +906,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { app, getConfiguredPort, getConfiguredTimeout, startDownloadCleanup, getYtDlpJsRuntimeArgs, createApiTokenMiddleware, splitProgressLines, validateVideoUrl, validateSoundCloudUrl, validateSoundCloudPlaylistUrl, validatePlaylistUrl, normalizePlaylistEntries, validateVideoDownloadOptions, isSoundCloudOriginalDownloadAvailable, buildFormat, parseYtDlpProgress, parseYtDlpOutputPath, resolveDownloadFile, createDownloadTicket, cleanupExpiredDownloads, beginDownloadTransfer };
+module.exports = { app, getConfiguredPort, getConfiguredTimeout, startDownloadCleanup, getYtDlpJsRuntimeArgs, createApiTokenMiddleware, splitProgressLines, validateVideoUrl, validateSoundCloudUrl, validateSoundCloudPlaylistUrl, validatePlaylistUrl, normalizePlaylistEntries, validateVideoDownloadOptions, isSoundCloudOriginalDownloadAvailable, isSoundCloudStreamAvailable, isSoundCloudPremium, buildFormat, parseYtDlpProgress, parseYtDlpOutputPath, resolveDownloadFile, createDownloadTicket, cleanupExpiredDownloads, beginDownloadTransfer };

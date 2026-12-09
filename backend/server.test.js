@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { app, getConfiguredPort, getConfiguredTimeout, getYtDlpJsRuntimeArgs, createApiTokenMiddleware, splitProgressLines, validateVideoUrl, validateSoundCloudUrl, validateSoundCloudPlaylistUrl, validatePlaylistUrl, normalizePlaylistEntries, validateVideoDownloadOptions, isSoundCloudOriginalDownloadAvailable, buildFormat, parseYtDlpProgress, parseYtDlpOutputPath, resolveDownloadFile, createDownloadTicket, cleanupExpiredDownloads, beginDownloadTransfer } = require('./server');
+const { app, getConfiguredPort, getConfiguredTimeout, getYtDlpJsRuntimeArgs, createApiTokenMiddleware, splitProgressLines, validateVideoUrl, validateSoundCloudUrl, validateSoundCloudPlaylistUrl, validatePlaylistUrl, normalizePlaylistEntries, validateVideoDownloadOptions, isSoundCloudOriginalDownloadAvailable, isSoundCloudStreamAvailable, isSoundCloudPremium, buildFormat, parseYtDlpProgress, parseYtDlpOutputPath, resolveDownloadFile, createDownloadTicket, cleanupExpiredDownloads, beginDownloadTransfer } = require('./server');
 
 test('uses bounded media-operation timeouts for environment configuration', () => {
   assert.equal(getConfiguredTimeout(undefined), 600000);
@@ -282,6 +282,16 @@ test('recognises only SoundCloud original-download formats as downloadable', () 
   }), false);
   assert.equal(isSoundCloudOriginalDownloadAvailable({ formats: [] }), false);
   assert.equal(isSoundCloudOriginalDownloadAvailable(null), false);
+});
+
+test('allows public SoundCloud audio streams but excludes premium and restricted tracks', () => {
+  assert.equal(isSoundCloudStreamAvailable({ formats: [{ format_id: 'hls_aac_160', acodec: 'aac' }] }), true);
+  assert.equal(isSoundCloudStreamAvailable({ formats: [{ format_id: 'video', acodec: 'none' }] }), false);
+  assert.equal(isSoundCloudStreamAvailable({ policy: 'BLOCK', formats: [{ acodec: 'aac' }] }), false);
+  assert.equal(isSoundCloudStreamAvailable({ availability: 'premium_only', formats: [{ acodec: 'aac' }] }), false);
+  assert.equal(isSoundCloudStreamAvailable({ title: 'Go+ only track', formats: [{ acodec: 'aac' }] }), false);
+  assert.equal(isSoundCloudPremium({ availability: 'private' }), true);
+  assert.equal(isSoundCloudPremium({ title: 'Free public track' }), false);
 });
 
 

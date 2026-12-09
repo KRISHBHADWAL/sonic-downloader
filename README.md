@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <strong>A local-first media workspace for supported video sources and SoundCloud original downloads, with playlist import, batch queues, browser delivery, and a native desktop file library.</strong>
+  <strong>A local-first media workspace for supported video sources and SoundCloud audio, with playlist import, batch queues, browser delivery, and a native desktop file library.</strong>
   <br />
   Switch modes, inspect media, and follow the download pipeline in a neon-lit interface.
 </p>
@@ -42,7 +42,7 @@
 **SONIC Downloader** is a local-first media utility built around one compact interface and two modes:
 
 - **VIDEO** — inspect available formats, choose a resolution and frame rate, and download supported videos.
-- **MUSIC** — inspect individual SoundCloud tracks and download the original audio file only when SoundCloud makes that file available.
+- **MUSIC** — inspect individual SoundCloud tracks; save the uploader-enabled original file or convert available public audio when no original file is offered.
 
 The same React interface is available as a browser app and as a native Electron desktop app. Both modes share live preparation progress, the sequential queue, playlist imports, and the local Express backend.
 
@@ -51,7 +51,7 @@ The same React interface is available as a browser app and as a native Electron 
 | Mode | Sources | What you can do |
 |:--|:--|:--|
 | **VIDEO** | YouTube, Instagram, Snapchat, TikTok, X/Twitter, Pinterest | Analyse a public link, inspect available video formats, choose resolution and FPS, and download the result when the platform exposes the media. |
-| **MUSIC** | Individual SoundCloud tracks and SoundCloud set imports | View track metadata, check original-download availability, and save only original files enabled by the uploader. Set imports expand into individually checked tracks. |
+| **MUSIC** | Individual SoundCloud tracks and SoundCloud set imports | View track metadata, save uploader-enabled original files, or convert the best available public audio to MP3, M4A, or Opus. Premium, private, and restricted tracks remain unavailable. |
 
 ### Shared features
 
@@ -71,15 +71,12 @@ The same React interface is available as a browser app and as a native Electron 
 | **Two interfaces** | Run the same React experience in a browser or as an Electron desktop app for Windows, macOS, and Linux. |
 | **Local-first execution** | The React interface and Express API run on your machine. |
 
-### SoundCloud download rules
+### SoundCloud audio options
 
-SoundCloud music mode intentionally supports **original downloadable track files**, not stream capture.
-
-- The direct track inspection and download endpoints accept individual track URLs. SoundCloud sets are handled by a separate import endpoint that expands them into individual track URLs.
-- The API checks for SoundCloud's original `download` format.
-- The download endpoint explicitly requests that format. It does not fall back to regular audio streams or HLS.
-- When no original download is available, the UI marks the track as stream-only and disables the download action.
-- SoundCloud's original-download flow requires a signed-in listener, and the uploader must have enabled downloads. The set importer does not download a playlist as a single job: every selected entry is checked and downloaded independently through the existing original-file-only endpoints.
+- Sonic prefers the uploader-enabled original file when SoundCloud exposes its `download` format.
+- If no original file is offered, Sonic can convert the best available public audio stream to the selected audio format. Only save audio you have permission to keep.
+- Premium, private, and restricted tracks are not offered for stream conversion. SoundCloud's original-download flow still requires a signed-in listener and downloads enabled by the uploader.
+- SoundCloud sets expand into individual track URLs; each track is checked independently before it enters the queue.
 
 See [SoundCloud's download guidance](https://help.soundcloud.com/hc/en-us/articles/115003448787-Downloading-tracks).
 
@@ -97,7 +94,7 @@ flowchart TD
     E --> F["POST /download"]
     C -->|Music| G["POST /music-info"]
     G --> H["Check original download availability"]
-    H --> I["POST /music-download — exact download format"]
+    H --> I["POST /music-download — original or public audio"]
     F --> J["Validate output file and create one-use ticket"]
     I --> J
     J --> K{"Browser or desktop?"}
@@ -273,9 +270,9 @@ To extract audio from a video instead, open **SETTINGS & DESKTOP OPTIONS** befor
 1. Select **MUSIC**.
 2. Paste an individual SoundCloud track URL and select **SCAN TRACK**.
 3. Check the track details and the availability status.
-4. Select **DOWNLOAD ORIGINAL** only when Sonic reports that the original file is available.
+4. Select **DOWNLOAD ORIGINAL** when available, or **DOWNLOAD PUBLIC AUDIO** when Sonic reports a public audio stream. The latter converts the best available source to your selected audio format.
 
-Sonic does not record streams or convert stream-only tracks into downloads. SoundCloud must expose its original downloadable file, and the uploader must have enabled downloads. Some tracks may also require a signed-in SoundCloud session; see [Optional: signed-in SoundCloud session](#optional-signed-in-soundcloud-session).
+Only save tracks you have permission to keep. Premium, private, and restricted tracks remain unavailable. Some original downloads require a signed-in SoundCloud session; see [Optional: signed-in SoundCloud session](#optional-signed-in-soundcloud-session).
 
 ### 3. Import a playlist or SoundCloud set
 
@@ -285,7 +282,7 @@ Sonic does not record streams or convert stream-only tracks into downloads. Soun
 4. Select **ADD SELECTED TO QUEUE**.
 5. Review the queue and select **START QUEUE** when ready.
 
-Imports are limited to the first 200 supported entries. Each selected entry is treated as an individual job and validated again before download. SoundCloud tracks without an original download will fail individually rather than being replaced with a stream.
+Imports are limited to the first 200 supported entries. Each selected entry is treated as an individual job and validated again before download. Available public SoundCloud audio can be converted; premium, private, or restricted tracks fail individually.
 
 ### 4. Run a batch queue
 
@@ -376,8 +373,8 @@ This setting is optional. Cookie files provide access to your account: treat the
 | `POST` | `/video-info` | Video | Returns title, duration, thumbnail, available video formats, and subtitle languages. |
 | `POST` | `/playlist-info` | Video or music | Expands a YouTube playlist or SoundCloud set into up to 200 validated individual item URLs. |
 | `POST` | `/download` | Video | Accepts a video URL, resolution, and optional FPS; streams progress and completion/failure events. |
-| `POST` | `/music-info` | Music | Returns SoundCloud track metadata and original-download availability. |
-| `POST` | `/music-download` | Music | Requests only SoundCloud's original `download` format; streams progress and completion/failure events. |
+| `POST` | `/music-info` | Music | Returns SoundCloud track metadata, original-file availability, public-stream availability, and restriction status. |
+| `POST` | `/music-download` | Music | Downloads the original file or converts available public audio; streams progress and completion/failure events. |
 | `GET` | `/download/:ticket` | Both | Delivers the completed file as a browser attachment using a single-use ticket. |
 
 ### Video request example
@@ -410,11 +407,13 @@ Audio extraction supports MP3, M4A, and Opus. Container merging, audio conversio
 
 ```json
 {
-  "url": "https://soundcloud.com/artist/track"
+  "url": "https://soundcloud.com/artist/track",
+  "source": "stream",
+  "audioFormat": "mp3"
 }
 ```
 
-The music information response includes the track title, artist, duration, artwork URL, SoundCloud permalink, a `downloadAvailable` boolean, and original-file details when available. For a SoundCloud set, call `POST /playlist-info` with `{"mode":"music","url":"https://soundcloud.com/artist/sets/name"}`; the response contains individual track URLs. The frontend checks each track with `/music-info` before attempting an original download.
+The music information response includes the track title, artist, duration, artwork URL, SoundCloud permalink, `downloadAvailable`, `streamDownloadAvailable`, and `premiumOnly` booleans. `/music-download` accepts `source: "original"` or `source: "stream"`; stream conversion also accepts `audioFormat` (`mp3`, `m4a`, or `opus`). For a SoundCloud set, call `POST /playlist-info` with `{"mode":"music","url":"https://soundcloud.com/artist/sets/name"}`; the response contains individual track URLs. The frontend checks each track with `/music-info` before downloading.
 
 ### Server-Sent Events
 
@@ -472,7 +471,7 @@ GitHub Actions runs the frontend tests, desktop security tests, relative-asset p
 | yt-dlp cannot start | Install yt-dlp in the Python environment selected by `PYTHON_COMMAND`; on Windows, use `PYTHON_COMMAND=py`. |
 | Audio extraction, remuxing, or subtitles fail | Install FFmpeg and make sure it is available to the same environment that runs yt-dlp. |
 | Playlist scan returns no supported entries | Check that the playlist/set is public and from a supported source. Only the first 200 supported items are imported. |
-| SoundCloud track is marked stream-only | The uploader may not have enabled downloads. Check whether SoundCloud itself offers a download action while signed in. |
+| SoundCloud track is marked public audio | Sonic can convert the available public audio when no original download is offered. Premium, private, and restricted tracks remain unavailable. |
 | SoundCloud original download still fails | Confirm your cookie file is valid and current, and that it is configured for the browser backend or placed in the desktop app's user-data folder. |
 | Download ticket is invalid or expired | Start a new download. Tickets are single-use and expire after 10 minutes. |
 
@@ -480,7 +479,7 @@ GitHub Actions runs the frontend tests, desktop security tests, relative-asset p
 
 - yt-dlp is launched with `spawn(..., { shell: false })`; user-provided URLs are not interpolated into a shell command.
 - Video and SoundCloud URLs use separate exact hostname validation. SoundCloud accepts individual track paths and rejects playlist/profile paths.
-- SoundCloud music mode selects only the original `download` format. It must not be changed to fall back to regular streaming or HLS formats.
+- SoundCloud stream conversion is limited to yt-dlp exposed public audio. Premium, private, and restricted tracks are not offered for conversion.
 - Output paths are resolved and checked to ensure the delivered file is a regular file inside the configured download directory.
 - Download tickets are random, single-use, expire after **10 minutes**, and do not reveal filesystem paths.
 - The Electron renderer uses the local `sonic://app` origin with context isolation, renderer sandboxing, Node integration disabled, and a restrictive Content Security Policy. It never loads remote pages into the privileged window.

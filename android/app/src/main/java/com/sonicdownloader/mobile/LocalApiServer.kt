@@ -105,6 +105,11 @@ class LocalApiServer(context: Context) : NanoHTTPD("127.0.0.1", PORT) {
             JSONObject().put("ext", it.optString("ext").takeIf(String::isNotBlank))
                 .put("filesize", it.optLong("filesize").takeIf { size -> size > 0 })
         }
+        val premiumOnly = isSoundCloudPremium(info)
+        val streamDownloadAvailable = !premiumOnly && (0 until formats.length()).any { index ->
+            val format = formats.optJSONObject(index)
+            format != null && format.optString("acodec").isNotBlank() && format.optString("acodec") != "none"
+        }
         return json(JSONObject()
             .put("title", info.optString("title", "Untitled track"))
             .put("artist", info.optString("artist", info.optString("uploader", "Unknown artist")))
@@ -112,7 +117,17 @@ class LocalApiServer(context: Context) : NanoHTTPD("127.0.0.1", PORT) {
             .put("thumbnail", info.opt("thumbnail").takeUnless { it == JSONObject.NULL })
             .put("permalink", info.optString("webpage_url", url))
             .put("downloadAvailable", original != null)
+            .put("streamDownloadAvailable", streamDownloadAvailable)
+            .put("premiumOnly", premiumOnly)
             .put("originalFormat", originalFormat ?: JSONObject.NULL))
+    }
+
+    private fun isSoundCloudPremium(info: JSONObject): Boolean {
+        val availability = info.optString("availability").lowercase()
+        val premiumTerms = Regex("\\bgo\\+(?:\\s|$)|\\b(?:premium\\s+only|subscribers?\\s+only|subscription\\s+required)\\b", RegexOption.IGNORE_CASE)
+        return info.optString("policy") == "BLOCK" ||
+            availability in setOf("premium_only", "subscriber_only", "needs_auth", "private") ||
+            premiumTerms.containsMatchIn(info.optString("title") + " " + info.optString("description"))
     }
 
     private fun playlistInfo(body: JSONObject): Response {
@@ -183,18 +198,21 @@ class LocalApiServer(context: Context) : NanoHTTPD("127.0.0.1", PORT) {
         val url = if (soundCloudOnly) validateSoundCloudTrack(resolveSoundCloudShortLink(rawUrl)) else validateVideo(rawUrl)
         val mediaType = body.optString("mediaType", "video").lowercase()
         val audioFormat = body.optString("audioFormat", "mp3").lowercase()
+        val soundCloudSource = body.optString("source", "original").lowercase()
+        val streamAudio = soundCloudOnly && soundCloudSource == "stream"
         val resolution = body.optString("resolution", "1080").toIntOrNull() ?: 1080
         val fps = body.optString("fps").removeSuffix("fps").takeIf { it.isNotBlank() && it != "Any" }?.toIntOrNull()
         val container = body.optString("containerFormat", "auto").lowercase()
         val subtitles = body.optBoolean("includeSubtitles", false)
         val subtitleLanguage = body.optString("subtitleLanguage", "en")
         require(soundCloudOnly || mediaType in listOf("video", "audio")) { "Choose video or audio output." }
+        require(!soundCloudOnly || soundCloudSource in listOf("original", "stream")) { "Choose a supported SoundCloud download source." }
+        require(audioFormat in listOf("mp3", "m4a", "opus")) { "Choose a supported audio format." }
         // YouTube sometimes exposes non-standard heights (for example 718p).
         // The UI offers source-derived heights, so accept any practical cap.
         require(soundCloudOnly || resolution in 144..4320) { "Choose a supported video resolution." }
         require(soundCloudOnly || fps == null || fps in listOf(30, 60, 120)) { "Choose a supported frame rate." }
         require(soundCloudOnly || container in listOf("auto", "mp4", "mkv", "webm")) { "Choose a supported video container." }
-        require(soundCloudOnly || audioFormat in listOf("mp3", "m4a", "opus")) { "Choose a supported audio format." }
         require(!subtitles || Regex("[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})?|all").matches(subtitleLanguage)) { "Choose a valid subtitle language." }
 
         val processId = UUID.randomUUID().toString()
@@ -209,7 +227,13 @@ class LocalApiServer(context: Context) : NanoHTTPD("127.0.0.1", PORT) {
                 addOption("--extractor-args", "youtube:player_client=android_vr")
             }
             if (soundCloudOnly) {
-                addOption("-f", "download")
+                if (streamAudio) {
+                    addOption("--extract-audio"); addOption("--audio-format", audioFormat)
+                    addOption("--audio-quality", "0"); addOption("--embed-metadata"); addOption("--embed-thumbnail")
+                    addOption("-f", "bestaudio/best")
+                } else {
+                    addOption("-f", "download")
+                }
             } else if (mediaType == "audio") {
                 addOption("--extract-audio"); addOption("--audio-format", audioFormat)
                 addOption("-f", "bestaudio/best")
@@ -263,7 +287,7 @@ class LocalApiServer(context: Context) : NanoHTTPD("127.0.0.1", PORT) {
                 send("complete", JSONObject().put("downloadUrl", "/download/$ticket").put("filename", file.name).put("expiresInSeconds", 600))
             } catch (error: Throwable) {
                 YoutubeDL.getInstance().destroyProcessById(processId)
-                runCatching { send("failure", JSONObject().put("error", friendlyError(error, soundCloudOnly))) }
+                runCatching { send("failure", JSONObject().put("error", friendlyError(error, soundCloudOnly, streamAudio))) }
                 folder.deleteRecursively()
             } finally {
                 activeProcesses.remove(processId)
@@ -273,11 +297,12 @@ class LocalApiServer(context: Context) : NanoHTTPD("127.0.0.1", PORT) {
         return response
     }
 
-    private fun friendlyError(error: Throwable, music: Boolean): String {
+    private fun friendlyError(error: Throwable, music: Boolean, streamAudio: Boolean = false): String {
         val detail = (error.message ?: "").lineSequence()
             .map { it.trim() }
             .lastOrNull { it.isNotBlank() && !it.startsWith("WARNING:") && !it.startsWith("[debug]") }
             ?.take(300)
+        if (music && streamAudio) return "SoundCloud did not provide downloadable audio for this public track. Premium, private, or restricted tracks are not supported."
         if (music) return "SoundCloud did not provide an original downloadable file for this track. The uploader must enable downloads."
         if (detail?.contains("403", ignoreCase = true) == true) {
             return "The platform denied this media request (HTTP 403). Refresh the link, try another quality, or update the on-device media engine in Settings before retrying."

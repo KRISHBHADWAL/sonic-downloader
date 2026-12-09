@@ -601,11 +601,17 @@ const Downloader = () => {
           let payload;
 
           if (isTrack) {
-            if (!infoResponse.data.downloadAvailable) {
-              throw new Error('SoundCloud does not offer an original downloadable file for this track.');
+            if (!infoResponse.data.downloadAvailable && !infoResponse.data.streamDownloadAvailable) {
+              throw new Error(infoResponse.data.premiumOnly
+                ? 'This SoundCloud track is premium, private, or restricted and cannot be downloaded by Sonic.'
+                : 'SoundCloud did not provide a downloadable audio stream for this track.');
             }
             endpoint = '/music-download';
-            payload = { url: next.url };
+            payload = {
+              url: next.url,
+              source: infoResponse.data.downloadAvailable ? 'original' : 'stream',
+              audioFormat: preferences.audioFormat || 'mp3'
+            };
           } else {
             endpoint = '/download';
             if (preferences.outputType === 'audio') {
@@ -818,7 +824,11 @@ const Downloader = () => {
           setMessage('Original track download is available.' + (extension ? ' Source format: ' + extension.toUpperCase() + '.' : ''));
         } else {
           setVariant('warning');
-          setMessage('Track found, but SoundCloud is not offering an original download for it. The uploader may have downloads disabled, or you may need to sign in.');
+          setMessage(response.data.streamDownloadAvailable
+            ? 'The original file is not available. Sonic can save the available public audio as ' + String(preferences.audioFormat || 'mp3').toUpperCase() + '.'
+            : response.data.premiumOnly
+              ? 'This SoundCloud track is premium, private, or restricted. Open SoundCloud to listen.'
+              : 'No downloadable audio is available for this track. Open SoundCloud to sign in or listen.');
         }
         return;
       }
@@ -873,9 +883,9 @@ const Downloader = () => {
       setMessage('Fetch video information and select a resolution first.');
       return;
     }
-    if (mode === 'music' && (!url.trim() || !musicInfo || !musicInfo.downloadAvailable)) {
+    if (mode === 'music' && (!url.trim() || !musicInfo || (!musicInfo.downloadAvailable && !musicInfo.streamDownloadAvailable))) {
       setVariant('warning');
-      setMessage('An original SoundCloud download must be available before you can save this track.');
+      setMessage('This SoundCloud track does not have downloadable original or public audio.');
       return;
     }
 
@@ -887,14 +897,22 @@ const Downloader = () => {
     setDownloadComplete(false);
     setDownloadFailed(false);
     setDownloadProgress(0);
-    setDownloadStage(mode === 'music' ? 'Checking original download permission' : 'Connecting to platform');
+    setDownloadStage(mode === 'music'
+      ? musicInfo.downloadAvailable ? 'Preparing original SoundCloud audio' : 'Preparing available SoundCloud audio'
+      : 'Connecting to platform');
     setVariant('info');
-    setMessage(mode === 'music' ? 'Preparing the original SoundCloud file...' : 'Your download session is starting...');
+    setMessage(mode === 'music'
+      ? musicInfo.downloadAvailable ? 'Preparing the original SoundCloud file...' : 'Converting the available SoundCloud audio...'
+      : 'Your download session is starting...');
 
     try {
       const endpoint = mode === 'music' ? '/music-download' : '/download';
       const payload = mode === 'music'
-        ? { url: url.trim() }
+        ? {
+          url: url.trim(),
+          source: musicInfo.downloadAvailable ? 'original' : 'stream',
+          audioFormat: preferences.audioFormat || 'mp3'
+        }
         : preferences.outputType === 'audio'
           ? { url: url.trim(), mediaType: 'audio', audioFormat: preferences.audioFormat || 'mp3' }
           : { url: url.trim(), resolution, fps: fps === 'Any' ? null : fps };
@@ -1021,6 +1039,7 @@ const Downloader = () => {
   };
 
   const isMusic = mode === 'music';
+  const musicCanDownload = Boolean(musicInfo && (musicInfo.downloadAvailable || musicInfo.streamDownloadAvailable));
 
   return (
     <div className={'sonic-app' + (isAndroidApp ? ' sonic-app--android sonic-app--view-' + activeSection : '')} data-active-section={activeSection}>
@@ -1131,7 +1150,7 @@ const Downloader = () => {
                 <span><strong>MUSIC</strong><small>SOUNDCLOUD</small></span>
               </button>
             </div>
-            <span className="mode-caption">{isMusic ? 'ORIGINAL TRACK FILES' : 'VIDEO FORMAT CONTROL'}</span>
+            <span className="mode-caption">{isMusic ? 'ORIGINAL FILE OR PUBLIC AUDIO' : 'VIDEO FORMAT CONTROL'}</span>
           </div>
 
           <form onSubmit={fetchMediaInfo} className="source-form">
@@ -1156,7 +1175,7 @@ const Downloader = () => {
             <div className="field-action-row">
               <button className="text-button" type="button" onClick={pasteCurrentUrl} disabled={loadingDownload}>PASTE FROM CLIPBOARD</button>
               <span className="field-hint">{isMusic
-                ? 'SOUNDCLOUD INDIVIDUAL TRACKS · ORIGINAL DOWNLOADS ONLY'
+                ? 'SOUNDCLOUD TRACKS · ORIGINAL OR AVAILABLE PUBLIC AUDIO'
                 : 'SUPPORTED SOURCES: YOUTUBE · INSTAGRAM · SNAPCHAT · TIKTOK · X · PINTEREST'}</span>
             </div>
           </form>
@@ -1234,14 +1253,14 @@ const Downloader = () => {
                 ))}
               </div>
               {playlistInfo.truncated && <p className="workspace-note">The import is limited to the first 200 items. Split a larger playlist into smaller sections.</p>}
-              {playlistInfo.mode === 'music' && <p className="workspace-note">Each SoundCloud track is checked separately. Tracks without an original download remain unavailable and will be marked as failed in the queue.</p>}
+              {playlistInfo.mode === 'music' && <p className="workspace-note">Each SoundCloud track is checked separately. Available public audio can be saved; premium, private, or restricted tracks remain unavailable.</p>}
               <button type="button" className="neon-button neon-button--primary" onClick={addSelectedPlaylist} disabled={!playlistSelected.length}>ADD SELECTED TO QUEUE</button>
             </section>
           )}
 
           {isMusic && musicInfo && (
             <section className="music-result" aria-label="SoundCloud track information">
-              <div className="section-divider"><span>02 / TRACK INTELLIGENCE</span><span className={musicInfo.downloadAvailable ? 'ready-indicator' : 'restricted-indicator'}>{musicInfo.downloadAvailable ? 'ORIGINAL FILE READY' : 'DOWNLOAD NOT ENABLED'}</span></div>
+              <div className="section-divider"><span>02 / TRACK INTELLIGENCE</span><span className={musicCanDownload ? 'ready-indicator' : 'restricted-indicator'}>{musicInfo.downloadAvailable ? 'ORIGINAL FILE READY' : musicInfo.streamDownloadAvailable ? 'PUBLIC AUDIO READY' : 'DOWNLOAD UNAVAILABLE'}</span></div>
               <div className="track-card">
                 {musicInfo.thumbnail
                   ? <img className="track-artwork" src={musicInfo.thumbnail} alt="" loading="lazy" />
@@ -1259,24 +1278,28 @@ const Downloader = () => {
                     {musicInfo.downloadAvailable ? 'OPEN ON SOUNDCLOUD' : 'SIGN IN / STREAM ON SOUNDCLOUD'} ↗
                   </a>
                 </div>
-                <div className={'track-permission' + (musicInfo.downloadAvailable ? ' track-permission--yes' : '')} aria-label={musicInfo.downloadAvailable ? 'Download permitted' : 'Download not available'}>
-                  <span>{musicInfo.downloadAvailable ? '✓' : '×'}</span>
-                  <small>{musicInfo.downloadAvailable ? 'DOWNLOAD\nAVAILABLE' : 'STREAM\nONLY'}</small>
+                <div className={'track-permission' + (musicCanDownload ? ' track-permission--yes' : '')} aria-label={musicInfo.downloadAvailable ? 'Original download available' : musicInfo.streamDownloadAvailable ? 'Public audio available' : 'Download not available'}>
+                  <span>{musicCanDownload ? '✓' : '×'}</span>
+                  <small>{musicInfo.downloadAvailable ? 'ORIGINAL\nFILE' : musicInfo.streamDownloadAvailable ? 'PUBLIC\nAUDIO' : musicInfo.premiumOnly ? 'RESTRICTED' : 'UNAVAILABLE'}</small>
                 </div>
               </div>
               <div className="music-action-row">
                 <div className="music-policy-note">
                   {musicInfo.downloadAvailable
-                    ? "The uploader has enabled the original file, so Sonic can download it."
-                    : "Open SoundCloud to sign in and stream. Sonic can download the original only when the uploader enables downloads."}
+                    ? "The uploader has enabled the original file, so Sonic will save that source file."
+                    : musicInfo.streamDownloadAvailable
+                      ? "No original file is offered. Sonic can save the available audio stream as " + String(preferences.audioFormat || 'mp3').toUpperCase() + ". Only save tracks you have permission to keep."
+                      : musicInfo.premiumOnly
+                        ? "This track is premium, private, or restricted. Sign in or listen in SoundCloud; Sonic cannot save it."
+                        : "Open SoundCloud to sign in or stream. This track has no audio available for Sonic to save."}
                 </div>
                 <button
                   className="neon-button neon-button--music"
                   type="button"
                   onClick={startDownload}
-                  disabled={!musicInfo.downloadAvailable || loadingDownload || loadingInfo || !desktopBackendReady}
+                  disabled={!musicCanDownload || loadingDownload || loadingInfo || !desktopBackendReady}
                 >
-                  {loadingDownload ? <><span className="button-spinner" /> PREPARING</> : <><span aria-hidden="true">↓</span> DOWNLOAD ORIGINAL</>}
+                  {loadingDownload ? <><span className="button-spinner" /> PREPARING</> : <><span aria-hidden="true">↓</span> {musicInfo.downloadAvailable ? 'DOWNLOAD ORIGINAL' : 'DOWNLOAD PUBLIC AUDIO'}</>}
                 </button>
               </div>
             </section>

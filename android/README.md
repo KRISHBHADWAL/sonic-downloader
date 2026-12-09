@@ -4,13 +4,13 @@ SONIC Android packages the browser interface and a local media API inside one ap
 
 ## Features
 
-- Browser interface for video and SoundCloud audio, including link inspection, available formats, and original-download availability checks.
+- Browser interface for video and SoundCloud audio, including link inspection, original-file downloads, and public-stream audio conversion.
 - YouTube and SoundCloud playlist scanning with item selection and batch queue management.
 - Resolution and frame-rate selection, audio extraction formats, video container selection, and subtitle embedding.
 - Persistent queue, retry/cancel controls, download history, saved-file library, and download notifications.
 - Persistent bottom navigation plus a hamburger menu for home, downloads, live progress, queue, library, and settings; focused screen transitions respect reduced-motion preferences.
 - Failed downloads can retry, refresh source details, or reset the progress display; the bottom bar moves out of the way while the keyboard is open.
-- Downloads saved to the phone's `Downloads/Sonic` folder. SoundCloud audio uses only the uploader-enabled original download; it never falls back to stream capture.
+- Downloads saved to the phone's `Downloads/Sonic` folder. SoundCloud prefers uploader-enabled originals and can convert available public audio; premium, private, and restricted tracks stay unavailable.
 - Android share-sheet link intake; Android 10 (API 29) or newer; arm64 phones and x86_64 emulators.
 
 The phone needs an internet connection to retrieve media. Private, login-protected, region-restricted, or otherwise unavailable sources can fail, and yt-dlp support can change when media sites change. Public YouTube, Instagram, Snapchat, TikTok, X/Twitter, and Pinterest post URLs, plus SoundCloud track/set URLs, are accepted.
