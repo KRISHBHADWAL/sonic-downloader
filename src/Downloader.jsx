@@ -192,6 +192,8 @@ const Downloader = () => {
   const [activeSection, setActiveSection] = useState('home');
   const [managedInput, setManagedInput] = useState('');
   const [managedTasks, setManagedTasks] = useState([]);
+  const [torrentInput, setTorrentInput] = useState('');
+  const [torrentTasks, setTorrentTasks] = useState([]);
   const [managedFilter, setManagedFilter] = useState('all');
   const [managedSchedule, setManagedSchedule] = useState('');
   const [managedMessage, setManagedMessage] = useState('');
@@ -431,10 +433,18 @@ const Downloader = () => {
     catch { setManagedTasks([]); }
   };
 
+  const refreshTorrents = () => {
+    const bridge = getAndroidBridge();
+    if (!bridge || typeof bridge.listTorrents !== 'function') return;
+    try { setTorrentTasks(JSON.parse(bridge.listTorrents()) || []); }
+    catch { setTorrentTasks([]); }
+  };
+
   useEffect(() => {
     if (!isAndroidApp || activeSection !== 'manager') return undefined;
     refreshManagedDownloads();
-    const timer = window.setInterval(refreshManagedDownloads, 1000);
+    refreshTorrents();
+    const timer = window.setInterval(() => { refreshManagedDownloads(); refreshTorrents(); }, 1000);
     return () => window.clearInterval(timer);
   }, [activeSection]);
 
@@ -482,6 +492,29 @@ const Downloader = () => {
     if (!bridge.controlManagedDownload(id, action)) setManagedMessage('Could not update that download.');
     else setManagedMessage('Download ' + (action === 'remove' ? 'removed from the manager.' : action + ' requested.'));
     window.setTimeout(refreshManagedDownloads, 180);
+  };
+
+  const addTorrent = () => {
+    const bridge = getAndroidBridge();
+    if (!bridge || typeof bridge.enqueueTorrent !== 'function') return;
+    const value = torrentInput.trim();
+    if (!value) return;
+    try {
+      const result = JSON.parse(bridge.enqueueTorrent(value));
+      if (!result.ok) throw new Error(result.error || 'Could not add that torrent.');
+      setTorrentInput('');
+      setManagedMessage('Torrent added to the separate torrent queue.');
+      refreshTorrents();
+    } catch (error) { setManagedMessage(error.message || 'Enter a valid magnet or .torrent URL.'); }
+  };
+
+  const controlTorrent = (id, action) => {
+    const bridge = getAndroidBridge();
+    if (!bridge || typeof bridge.controlTorrent !== 'function' || !bridge.controlTorrent(id, action)) {
+      setManagedMessage('Could not update that torrent.');
+      return;
+    }
+    window.setTimeout(refreshTorrents, 250);
   };
 
   useEffect(() => {
@@ -1479,6 +1512,26 @@ const Downloader = () => {
             <span className="panel-chip">{managedTasks.filter(task => ['queued', 'downloading', 'scheduled'].includes(task.status)).length} ACTIVE</span>
           </div>
           <p className="workspace-note">A separate manager for direct file links. Downloads run in the background, can resume when the server supports byte ranges, and save to Downloads/Sonic. Media extraction stays in the existing Download and Queue sections.</p>
+          <div className="workspace-actions"><button type="button" className="neon-button neon-button--primary" onClick={() => getAndroidBridge()?.openDownloadBrowser?.('')}>OPEN DOWNLOAD BROWSER ↗</button></div>
+          <label className="workspace-label" htmlFor="torrent-source">TORRENT / MAGNET LINK</label>
+          <div className="workspace-actions">
+            <input id="torrent-source" className="managed-torrent-input" value={torrentInput} onChange={event => setTorrentInput(event.target.value)} placeholder="magnet:?xt=urn:btih:… or https://…/file.torrent" autoCapitalize="off" autoCorrect="off" />
+            <button type="button" className="text-button" onClick={addTorrent} disabled={!torrentInput.trim()}>ADD TORRENT</button>
+          </div>
+          <div className="managed-download-list managed-torrent-list">
+            {torrentTasks.map(task => <article className="managed-download-card" key={task.id}>
+              <div className="managed-download-summary"><span className={'queue-status queue-status--' + task.status}>{task.status.toUpperCase()}</span><strong>{task.name}</strong><small>TORRENT · {task.progress}%</small>{task.error && <small className="queue-error">{task.error}</small>}</div>
+              {['downloading', 'paused'].includes(task.status) && <div className="managed-download-progress" role="progressbar" aria-label={'Torrent progress for ' + task.name} aria-valuemin="0" aria-valuemax="100" aria-valuenow={task.progress}><span style={{ width: task.progress + '%' }} /></div>}
+              <div className="managed-download-actions">
+                {task.status === 'downloading' && <button type="button" className="text-button" onClick={() => controlTorrent(task.id, 'pause')}>Ⅱ PAUSE</button>}
+                {task.status === 'paused' && <button type="button" className="text-button" onClick={() => controlTorrent(task.id, 'resume')}>▶ RESUME</button>}
+                {['failed', 'cancelled'].includes(task.status) && <button type="button" className="text-button" onClick={() => controlTorrent(task.id, 'resume')}>RETRY</button>}
+                {['downloading', 'paused', 'queued'].includes(task.status) && <button type="button" className="text-button queue-error" onClick={() => controlTorrent(task.id, 'cancel')}>CANCEL</button>}
+                {['completed', 'failed', 'cancelled'].includes(task.status) && <button type="button" className="text-button" onClick={() => controlTorrent(task.id, 'remove')}>REMOVE</button>}
+              </div>
+            </article>)}
+            {!torrentTasks.length && <p className="workspace-empty">Magnet links and torrent files appear here. Downloads save under Downloads/Sonic.</p>}
+          </div>
           <label className="workspace-label" htmlFor="managed-download-urls">DIRECT FILE LINKS · ONE PER LINE</label>
           <textarea
             id="managed-download-urls"
@@ -1839,3 +1892,4 @@ const Downloader = () => {
 };
 
 export default Downloader;
+
