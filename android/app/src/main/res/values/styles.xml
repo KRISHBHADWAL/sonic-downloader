@@ -1,0 +1,11 @@
+<resources>
+    <style name="Theme.Sonic" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:colorAccent">@color/sonic_cyan</item>
+        <item name="android:statusBarColor">@color/sonic_night</item>
+        <item name="android:navigationBarColor">@color/sonic_night</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowBackground">@drawable/launch_background</item>
+    </style>
+    <style name="Theme.Sonic.Splash" parent="Theme.Sonic" />
+</resources>

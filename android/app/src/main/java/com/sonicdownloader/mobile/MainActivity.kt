@@ -21,6 +21,7 @@ import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLException
 import org.json.JSONObject
 import androidx.core.app.NotificationCompat
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import java.util.Date
 import org.json.JSONArray
 import java.net.URL
@@ -30,6 +31,7 @@ class MainActivity : Activity() {
     private lateinit var api: LocalApiServer
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        installSplashScreen()
         super.onCreate(savedInstanceState)
         window.statusBarColor = android.graphics.Color.rgb(9, 14, 24)
         window.navigationBarColor = android.graphics.Color.rgb(9, 14, 24)

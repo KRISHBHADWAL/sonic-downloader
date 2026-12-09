@@ -1,0 +1,5 @@
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/ic_sonic_mark">
+    <target android:name="orbitGroup" android:animation="@animator/sonic_orbit_spin" />
+    <target android:name="sparkGroup" android:animation="@animator/sonic_spark_pulse" />
+</animated-vector>

@@ -866,6 +866,64 @@
   background-size: 34px 34px;
   background-position: center top;
 }
+.sonic-app--android::before,
+.sonic-app--android::after { content: ""; position: fixed; inset: -18%; z-index: -1; pointer-events: none; }
+.sonic-app--android::before {
+  opacity: .8;
+  background:
+    radial-gradient(ellipse at 16% 17%, rgba(0, 205, 255, .13), transparent 25%),
+    radial-gradient(ellipse at 84% 27%, rgba(139, 92, 246, .12), transparent 28%),
+    radial-gradient(ellipse at 51% 84%, rgba(255, 91, 214, .075), transparent 30%),
+    radial-gradient(circle at 30% 58%, rgba(101, 242, 255, .04), transparent 33%);
+  background-size: 130% 130%;
+  animation: aurora-backdrop 22s ease-in-out infinite alternate;
+}
+.sonic-app--android::after {
+  inset: -30% -80%;
+  opacity: .13;
+  background: linear-gradient(112deg, transparent 46%, rgba(101,242,255,.09) 49%, rgba(167,139,250,.06) 50%, transparent 54%);
+  transform: translateX(-10%);
+  animation: background-glide 19s ease-in-out infinite alternate;
+}
+.sonic-app--android .ambient { filter: blur(88px); opacity: .13; will-change: transform; }
+.sonic-app--android .ambient--cyan { animation: aurora-orb-cyan 19s ease-in-out infinite alternate; }
+.sonic-app--android .ambient--violet { animation: aurora-orb-violet 24s ease-in-out -8s infinite alternate; }
+.sonic-app--android .status-dot { animation: status-glow 2.4s ease-in-out infinite; }
+.sonic-app--android .mode-option--active { animation: active-mode-glow 4.5s ease-in-out infinite; }
+.sonic-app--android button:not(:disabled) { -webkit-tap-highlight-color: transparent; }
+.sonic-app--android button:not(:disabled):active { transform: scale(.975); }
+.sonic-app--android .menu-toggle--open:active { transform: scale(.94); }
+.sonic-app--android .download-panel,
+.sonic-app--android .workspace-panel { transition: border-color .3s ease, box-shadow .3s ease; }
+.sonic-app--android .download-panel:focus-within,
+.sonic-app--android .workspace-panel:focus-within { border-color: rgba(101,242,255,.38); box-shadow: 0 25px 90px rgba(0,0,0,.34), 0 0 33px rgba(47,187,255,.1); }
+.sonic-app--android .launch-splash {
+  position: fixed;
+  z-index: 200;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: radial-gradient(ellipse at 50% 43%, #122743 0%, #0b1428 37%, #090e18 76%);
+  opacity: 1;
+  transition: opacity .55s ease, visibility .55s ease;
+}
+.sonic-app--android .launch-splash::before,
+.sonic-app--android .launch-splash::after { content: ""; position: absolute; width: 110vw; height: 110vw; max-width: 700px; max-height: 700px; border: 1px solid rgba(101,242,255,.12); border-radius: 50%; animation: splash-radar 5.2s ease-out infinite; }
+.sonic-app--android .launch-splash::after { animation-delay: 1.7s; }
+.sonic-app--android .launch-splash--leaving { opacity: 0; visibility: hidden; }
+.sonic-app--android .launch-splash-core { position: relative; z-index: 1; display: grid; justify-items: center; gap: 12px; animation: splash-core-in .75s cubic-bezier(.16,.76,.26,1) both; }
+.sonic-app--android .launch-splash-emblem { width: 128px; height: 128px; display: grid; place-items: center; margin-bottom: 5px; border: 1px solid rgba(101,242,255,.38); border-radius: 34px; background: linear-gradient(145deg, rgba(101,242,255,.16), rgba(167,139,250,.08)); box-shadow: 0 0 55px rgba(48,221,255,.2), inset 0 0 30px rgba(101,242,255,.1); transform: perspective(500px) rotateY(-12deg) rotateX(7deg); animation: splash-emblem-float 2.6s ease-in-out infinite alternate; }
+.sonic-app--android .launch-splash-emblem svg { width: 102px; height: 102px; overflow: visible; }
+.sonic-app--android .splash-orbit { fill: none; stroke: rgba(101,242,255,.54); stroke-width: 1.15; transform-origin: 54px 54px; stroke-dasharray: 4 5; animation: splash-orbit-spin 5s linear infinite; }
+.sonic-app--android .splash-orbit--two { stroke: rgba(255,91,214,.47); transform: rotate(65deg); animation-direction: reverse; animation-duration: 7s; }
+.sonic-app--android .splash-logo-s { fill: none; stroke: #9af8ff; stroke-width: 7; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 210; stroke-dashoffset: 210; filter: drop-shadow(0 0 5px rgba(101,242,255,.65)); animation: splash-logo-draw .82s .12s cubic-bezier(.3,.7,.2,1) forwards; }
+.sonic-app--android .splash-logo-bolt { fill: #ffe66d; filter: drop-shadow(0 0 8px rgba(255,230,109,.72)); transform-origin: 57px 58px; opacity: 0; animation: splash-bolt-hit .42s .74s cubic-bezier(.12,.78,.2,1.3) forwards; }
+.sonic-app--android .launch-splash-core > strong { color: #f1fbff; font-size: 17px; font-weight: 900; letter-spacing: .19em; text-shadow: 0 0 22px rgba(101,242,255,.22); }
+.sonic-app--android .launch-splash-core > strong span { display: block; margin-top: 5px; color: #65f2ff; text-align: center; font-size: 10px; letter-spacing: .28em; }
+.sonic-app--android .launch-splash-core > small { color: #7890aa; font: 800 8px "SFMono-Regular", Consolas, monospace; letter-spacing: .24em; }
+.sonic-app--android .splash-loading-line { position: relative; width: 138px; height: 2px; margin-top: 11px; overflow: hidden; border-radius: 5px; background: rgba(101,242,255,.14); }
+.sonic-app--android .splash-loading-line i { position: absolute; inset: 0 auto 0 -45%; width: 44%; border-radius: inherit; background: linear-gradient(90deg, transparent, #65f2ff, #ff73dd, transparent); box-shadow: 0 0 12px rgba(101,242,255,.7); animation: splash-loading .9s ease-in-out infinite; }
 .sonic-app--android .topbar {
   top: 0;
   min-height: 62px;
@@ -960,6 +1018,19 @@
 @keyframes orbit-turn { to { transform: rotate(325deg); } }
 @keyframes console-scan { 0%, 62% { left: -45%; } 85%, 100% { left: 130%; } }
 @keyframes menu-item-enter { from { opacity: 0; transform: translateX(10px); } to { opacity: 1; transform: translateX(0); } }
+@keyframes aurora-backdrop { from { transform: translate3d(-2%, -1%, 0) scale(.96); background-position: 0% 40%; } to { transform: translate3d(2%, 1.5%, 0) scale(1.05); background-position: 100% 60%; } }
+@keyframes background-glide { from { transform: translate3d(-9%, -2%, 0) rotate(-5deg); } to { transform: translate3d(9%, 2%, 0) rotate(5deg); } }
+@keyframes aurora-orb-cyan { from { transform: translate3d(-18px, 0, 0) scale(.9); } to { transform: translate3d(46px, 28px, 0) scale(1.11); } }
+@keyframes aurora-orb-violet { from { transform: translate3d(15px, -10px, 0) scale(.94); } to { transform: translate3d(-36px, 34px, 0) scale(1.08); } }
+@keyframes status-glow { 50% { box-shadow: 0 0 3px rgba(98,247,197,.45); opacity: .72; } }
+@keyframes active-mode-glow { 50% { box-shadow: inset 0 0 18px rgba(101,242,255,.1), 0 0 19px rgba(101,242,255,.09); } }
+@keyframes splash-radar { 0% { opacity: 0; transform: scale(.25); } 18% { opacity: .42; } 100% { opacity: 0; transform: scale(1.2); } }
+@keyframes splash-core-in { from { opacity: 0; transform: translateY(17px) scale(.93); filter: blur(5px); } to { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); } }
+@keyframes splash-emblem-float { to { transform: perspective(500px) rotateY(12deg) rotateX(-5deg) translateY(-5px); } }
+@keyframes splash-orbit-spin { to { transform: rotate(360deg); } }
+@keyframes splash-logo-draw { to { stroke-dashoffset: 0; } }
+@keyframes splash-bolt-hit { 0% { opacity: 0; transform: scale(.45) rotate(-20deg); } 65% { opacity: 1; transform: scale(1.2) rotate(4deg); } 100% { opacity: 1; transform: scale(1) rotate(0); } }
+@keyframes splash-loading { to { transform: translateX(340%); } }
 
 @media (max-width: 430px) {
   .sonic-app--android { --mobile-edge: 15px; padding-top: 38px; }

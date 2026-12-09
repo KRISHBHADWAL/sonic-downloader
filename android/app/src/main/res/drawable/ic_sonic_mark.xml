@@ -1,0 +1,47 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:name="orbitGroup"
+        android:pivotX="54"
+        android:pivotY="54">
+        <path
+            android:name="outerOrbit"
+            android:fillColor="#00000000"
+            android:pathData="M54,11 A43,43 0,1 0,54.1 11 Z"
+            android:strokeColor="#5570EFFF"
+            android:strokeWidth="1.5" />
+        <path
+            android:name="crossOrbit"
+            android:fillColor="#00000000"
+            android:pathData="M11,54 C24,22 84,22 97,54 C84,86 24,86 11,54 Z"
+            android:strokeColor="#667AEFFF"
+            android:strokeWidth="1.6" />
+    </group>
+    <group
+        android:name="sparkGroup"
+        android:pivotX="57"
+        android:pivotY="55">
+        <path
+            android:name="sonicS"
+            android:fillColor="#00000000"
+            android:pathData="M72,29 C62,20 43,21 34,30 C25,40 32,47 45,52 L62,58 C75,62 80,70 73,79 C64,90 43,90 33,80"
+            android:strokeColor="#8DF6FF"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:strokeWidth="8.5" />
+        <path
+            android:name="lightningBolt"
+            android:fillColor="#FFE66D"
+            android:pathData="M62,39 L44,59 L57,59 L49,78 L75,49 L61,50 Z" />
+    </group>
+    <path
+        android:name="speedTrail"
+        android:fillColor="#00000000"
+        android:pathData="M18,36 L26,36 M14,44 L24,44 M81,72 L91,72 M84,79 L94,79"
+        android:strokeColor="#65F2FF"
+        android:strokeLineCap="round"
+        android:strokeWidth="2.5" />
+</vector>

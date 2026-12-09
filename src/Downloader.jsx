@@ -186,6 +186,8 @@ const Downloader = () => {
   const [pwaInstallHint, setPwaInstallHint] = useState('');
   const [menuOpen, setMenuOpen] = useState(false);
   const [activeSection, setActiveSection] = useState('home');
+  const [launchSplashVisible, setLaunchSplashVisible] = useState(isAndroidApp);
+  const [launchSplashLeaving, setLaunchSplashLeaving] = useState(false);
   const isAppleMobile = typeof navigator !== 'undefined' &&
     (/iPhone|iPad|iPod/.test(navigator.userAgent) ||
       (navigator.userAgent.includes('Macintosh') && navigator.maxTouchPoints > 1));
@@ -222,6 +224,14 @@ const Downloader = () => {
       window.removeEventListener('appinstalled', handleInstalled);
     };
   }, [isDesktop]);
+
+  useEffect(() => {
+    if (!isAndroidApp) return undefined;
+    const reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const leaveTimer = window.setTimeout(() => setLaunchSplashLeaving(true), reducedMotion ? 100 : 1120);
+    const hideTimer = window.setTimeout(() => setLaunchSplashVisible(false), reducedMotion ? 180 : 1680);
+    return () => { window.clearTimeout(leaveTimer); window.clearTimeout(hideTimer); };
+  }, []);
 
   useEffect(() => {
     if (!menuOpen) return undefined;
@@ -1014,6 +1024,21 @@ const Downloader = () => {
 
   return (
     <div className={'sonic-app' + (isAndroidApp ? ' sonic-app--android sonic-app--view-' + activeSection : '')} data-active-section={activeSection}>
+      {launchSplashVisible && <div className={'launch-splash' + (launchSplashLeaving ? ' launch-splash--leaving' : '')} aria-hidden="true">
+        <div className="launch-splash-core">
+          <div className="launch-splash-emblem">
+            <svg viewBox="0 0 108 108" role="presentation">
+              <ellipse className="splash-orbit splash-orbit--one" cx="54" cy="54" rx="45" ry="25" />
+              <ellipse className="splash-orbit splash-orbit--two" cx="54" cy="54" rx="45" ry="25" />
+              <path className="splash-logo-s" d="M72 30C63 20 40 22 33 32c-7 11 0 17 14 22l16 5c14 5 17 14 9 23-8 9-30 9-40 0" />
+              <path className="splash-logo-bolt" d="M62 37 44 59h14l-9 22 26-30H61z" />
+            </svg>
+          </div>
+          <strong>SONIC<span>DOWNLOADER</span></strong>
+          <small>LOCAL MEDIA / READY</small>
+          <div className="splash-loading-line"><i /></div>
+        </div>
+      </div>}
       <div className="ambient ambient--cyan" aria-hidden="true" />
       <div className="ambient ambient--violet" aria-hidden="true" />
 
