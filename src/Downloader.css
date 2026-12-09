@@ -912,7 +912,7 @@
 .sonic-app--android .splash-orbit { fill: none; stroke: rgba(101,242,255,.54); stroke-width: 1.15; transform-origin: 54px 54px; stroke-dasharray: 4 5; animation: splash-orbit-spin 5s linear infinite; }
 .sonic-app--android .splash-orbit--two { stroke: rgba(255,91,214,.47); transform: rotate(65deg); animation-direction: reverse; animation-duration: 7s; }
 .sonic-app--android .splash-logo-s { fill: none; stroke: #9af8ff; stroke-width: 7; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 210; stroke-dashoffset: 210; animation: splash-logo-draw .82s .12s cubic-bezier(.3,.7,.2,1) forwards; }
-.sonic-app--android .splash-logo-bolt { fill: #ffe66d; transform-origin: 57px 58px; opacity: 0; animation: splash-bolt-hit .42s .74s cubic-bezier(.12,.78,.2,1.3) forwards; }
+.sonic-app--android .splash-logo-bolt { fill: #a777ff; transform-origin: 57px 58px; opacity: 0; animation: splash-bolt-hit .42s .74s cubic-bezier(.12,.78,.2,1.3) forwards; }
 .sonic-app--android .launch-splash-core > strong { color: #f1fbff; font-size: 17px; font-weight: 900; letter-spacing: .19em; text-shadow: 0 0 22px rgba(101,242,255,.22); }
 .sonic-app--android .launch-splash-core > strong span { display: block; margin-top: 5px; color: #65f2ff; text-align: center; font-size: 10px; letter-spacing: .28em; }
 .sonic-app--android .launch-splash-core > small { color: #7890aa; font: 800 8px "SFMono-Regular", Consolas, monospace; letter-spacing: .24em; }
@@ -1865,15 +1865,15 @@
 /* SONIC: The Ultimate Manager — cyberpunk command-deck design system. */
 :root {
   color-scheme: dark;
-  --sonic-cyan: #62f4ff;
-  --sonic-violet: #9c7bff;
-  --sonic-pink: #ff59d6;
-  --sonic-night: #070812;
-  --sonic-panel: #0c1020;
+  --sonic-cyan: #27eaf0;
+  --sonic-violet: #8b68ff;
+  --sonic-pink: #ff49c7;
+  --sonic-night: #090d19;
+  --sonic-panel: #0c1120;
 }
 .sonic-app {
   --cyan: var(--sonic-cyan);
-  --cyan-bright: #b6fbff;
+  --cyan-bright: #b7fdff;
   --violet: var(--sonic-violet);
   --pink: var(--sonic-pink);
   --mobile-edge: clamp(18px, 4vw, 42px);
@@ -1909,10 +1909,19 @@
 }
 .brand-mark svg { width: 29px; height: 29px; overflow: visible; }
 .brand-mark svg path { fill: none; stroke: #b6fbff; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
-.brand-mark svg .brand-mark-bolt { fill: #ffe66d; stroke: #ffe66d; stroke-width: .8; }
+.brand-mark svg .brand-mark-bolt { fill: #a777ff; stroke: #a777ff; stroke-width: .8; }
 .brand-copy { gap: 4px; }
 .brand-copy strong { color: #f2fbff; font-size: 15px; letter-spacing: .22em; }
 .brand-copy small { color: #7d91b1; font-size: 8px; letter-spacing: .17em; }
+.brand { display: block; width: min(270px, calc(100vw - 106px)); flex: 0 1 270px; min-width: 0; }
+.brand-wordmark { display: block; width: 100%; max-height: 58px; object-fit: contain; object-position: left center; filter: drop-shadow(0 0 13px rgba(139,104,255,.17)); transition: filter .2s ease, transform .2s ease; }
+.brand:hover .brand-wordmark { filter: drop-shadow(0 0 17px rgba(39,234,240,.3)); transform: translateY(-1px); }
+.sonic-app--android .launch-splash-emblem { border-color: transparent; background: linear-gradient(145deg,rgba(39,234,240,.12),rgba(139,104,255,.08)) padding-box,linear-gradient(135deg,#27eaf0,#8b68ff 54%,#ff49c7) border-box; box-shadow: 0 0 48px rgba(39,234,240,.15),0 0 34px rgba(255,73,199,.08),inset 0 0 30px rgba(39,234,240,.08); }
+.sonic-app--android .launch-splash-emblem img { width: 104px; height: 104px; object-fit: contain; filter: drop-shadow(0 0 11px rgba(139,104,255,.35)); animation: splash-mark-reveal .72s .08s cubic-bezier(.16,.76,.26,1) both; }
+.sonic-app--android .launch-splash-core > strong span { color: #27eaf0; }
+.sonic-app--android .splash-loading-line { background: rgba(39,234,240,.14); }
+.sonic-app--android .splash-loading-line i { background: linear-gradient(90deg,transparent,#27eaf0,#ff49c7,transparent); box-shadow: 0 0 12px rgba(39,234,240,.7); }
+@keyframes splash-mark-reveal { from { opacity: 0; transform: scale(.78) rotate(-8deg); } 70% { opacity: 1; transform: scale(1.06) rotate(2deg); } to { opacity: 1; transform: scale(1) rotate(0); } }
 .system-status { color: #98a9c5; }
 .system-status .status-dot { background: var(--sonic-cyan); box-shadow: 0 0 13px var(--sonic-cyan); }
 .hero { position: relative; }

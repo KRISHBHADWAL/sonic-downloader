@@ -1,7 +1,9 @@
-const CACHE_NAME = 'sonic-app-shell-v1';
+const CACHE_NAME = 'sonic-app-shell-v2';
 const APP_SHELL = [
   './',
   './manifest.json',
+  './sonic-symbol.svg',
+  './sonic-wordmark.svg',
   './sonic-pwa-icon.svg',
   './sonic-pwa-icon-192.png',
   './sonic-pwa-icon-512.png'

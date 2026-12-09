@@ -1,47 +1,36 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <group
-        android:name="orbitGroup"
-        android:pivotX="54"
-        android:pivotY="54">
-        <path
-            android:name="outerOrbit"
-            android:fillColor="#00000000"
-            android:pathData="M54,11 A43,43 0,1 0,54.1 11 Z"
-            android:strokeColor="#5570EFFF"
-            android:strokeWidth="1.5" />
-        <path
-            android:name="crossOrbit"
-            android:fillColor="#00000000"
-            android:pathData="M11,54 C24,22 84,22 97,54 C84,86 24,86 11,54 Z"
-            android:strokeColor="#667AEFFF"
-            android:strokeWidth="1.6" />
+    <group android:name="orbitGroup" android:pivotX="54" android:pivotY="54">
+        <path android:fillColor="#00000000" android:pathData="M30,8 H78 C90,8 100,18 100,30 V78 C100,90 90,100 78,100 H30 C18,100 8,90 8,78 V30 C8,18 18,8 30,8 Z" android:strokeWidth="2.2">
+            <aapt:attr name="android:strokeColor">
+                <gradient android:type="linear" android:startX="8" android:startY="8" android:endX="100" android:endY="100">
+                    <item android:color="#27EAF0" android:offset="0"/><item android:color="#8B68FF" android:offset="0.53"/><item android:color="#FF49C7" android:offset="1"/>
+                </gradient>
+            </aapt:attr>
+        </path>
+        <path android:fillColor="#00000000" android:pathData="M16,31 V22 Q16,16 22,16 H45" android:strokeColor="#A7FCFF" android:strokeWidth="0.7" android:strokeLineCap="round" />
+        <path android:fillColor="#00000000" android:pathData="M92,77 V86 Q92,92 86,92 H65" android:strokeColor="#FF94E3" android:strokeWidth="0.7" android:strokeLineCap="round" />
     </group>
-    <group
-        android:name="sparkGroup"
-        android:pivotX="57"
-        android:pivotY="55">
-        <path
-            android:name="sonicS"
-            android:fillColor="#00000000"
-            android:pathData="M72,29 C62,20 43,21 34,30 C25,40 32,47 45,52 L62,58 C75,62 80,70 73,79 C64,90 43,90 33,80"
-            android:strokeColor="#8DF6FF"
-            android:strokeLineCap="round"
-            android:strokeLineJoin="round"
-            android:strokeWidth="8.5" />
-        <path
-            android:name="lightningBolt"
-            android:fillColor="#FFE66D"
-            android:pathData="M62,39 L44,59 L57,59 L49,78 L75,49 L61,50 Z" />
+    <group android:name="sparkGroup" android:pivotX="54" android:pivotY="54" android:scaleX="0.2" android:scaleY="0.2">
+        <path android:name="sonicS" android:fillColor="#00000000" android:pathData="M350,132 C316,105 251,101 206,121 C160,142 136,178 149,214 C158,240 190,257 235,271 L284,287 C331,303 351,330 335,366 C318,405 272,426 225,424 C187,423 157,407 136,385" android:strokeLineCap="round" android:strokeLineJoin="round" android:strokeWidth="40">
+            <aapt:attr name="android:strokeColor">
+                <gradient android:type="linear" android:startX="145" android:startY="130" android:endX="360" android:endY="420">
+                    <item android:color="#27EAF0" android:offset="0"/><item android:color="#8B68FF" android:offset="0.53"/><item android:color="#FF49C7" android:offset="1"/>
+                </gradient>
+            </aapt:attr>
+        </path>
+        <path android:name="lightningBolt" android:pathData="M322,126 L198,295 H275 L220,421 L371,227 H289 Z" android:strokeColor="#F5ECFF" android:strokeWidth="10" android:strokeLineJoin="round">
+            <aapt:attr name="android:fillColor">
+                <gradient android:type="linear" android:startX="198" android:startY="126" android:endX="371" android:endY="421">
+                    <item android:color="#63F5FF" android:offset="0"/><item android:color="#9B69FF" android:offset="0.52"/><item android:color="#FF4BC8" android:offset="1"/>
+                </gradient>
+            </aapt:attr>
+        </path>
+        <path android:name="accentPink" android:fillColor="#FF49C7" android:pathData="M373,153 L411,144 L394,178 L355,187 Z" />
+        <path android:name="accentCyan" android:fillColor="#27EAF0" android:pathData="M107,358 L145,348 L126,383 L87,393 Z" />
     </group>
-    <path
-        android:name="speedTrail"
-        android:fillColor="#00000000"
-        android:pathData="M18,36 L26,36 M14,44 L24,44 M81,72 L91,72 M84,79 L94,79"
-        android:strokeColor="#65F2FF"
-        android:strokeLineCap="round"
-        android:strokeWidth="2.5" />
 </vector>

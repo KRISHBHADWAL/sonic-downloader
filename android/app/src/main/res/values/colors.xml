@@ -1,5 +1,7 @@
 <resources>
-    <color name="sonic_night">#090E18</color>
+    <color name="sonic_night">#090D19</color>
     <color name="sonic_ink">#0D1730</color>
-    <color name="sonic_cyan">#65F2FF</color>
+    <color name="sonic_cyan">#27EAF0</color>
+    <color name="sonic_violet">#8B68FF</color>
+    <color name="sonic_pink">#FF49C7</color>
 </resources>

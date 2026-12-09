@@ -1166,12 +1166,7 @@ const Downloader = () => {
       {launchSplashVisible && <div className={'launch-splash' + (launchSplashLeaving ? ' launch-splash--leaving' : '')} aria-hidden="true">
         <div className="launch-splash-core">
           <div className="launch-splash-emblem">
-            <svg viewBox="0 0 108 108" role="presentation">
-              <ellipse className="splash-orbit splash-orbit--one" cx="54" cy="54" rx="45" ry="25" />
-              <ellipse className="splash-orbit splash-orbit--two" cx="54" cy="54" rx="45" ry="25" />
-              <path className="splash-logo-s" d="M72 30C63 20 40 22 33 32c-7 11 0 17 14 22l16 5c14 5 17 14 9 23-8 9-30 9-40 0" />
-              <path className="splash-logo-bolt" d="M62 37 44 59h14l-9 22 26-30H61z" />
-            </svg>
+            <img src="./sonic-symbol.svg" alt="" />
           </div>
           <strong>SONIC<span>THE ULTIMATE MANAGER</span></strong>
           <small>THE ULTIMATE MANAGER / READY</small>
@@ -1183,11 +1178,7 @@ const Downloader = () => {
 
       <header className="topbar">
         <a className="brand" href="/" aria-label="SONIC — The Ultimate Manager home">
-          <span className="brand-mark" aria-hidden="true"><svg viewBox="0 0 40 40"><path d="M28 10c-2-3-7-4-12-3-6 2-8 7-5 10 2 2 5 3 10 4 5 1 7 3 6 6-1 5-9 7-17 3"/><path className="brand-mark-bolt" d="m22 13-9 12h7l-3 9 12-15h-7l4-6z"/></svg></span>
-          <span className="brand-copy">
-            <strong>SONIC</strong>
-            <small>THE ULTIMATE MANAGER</small>
-          </span>
+          <img className="brand-wordmark" src="./sonic-wordmark.svg" alt="SONIC — The Ultimate Manager" />
         </a>
         <div className="topbar-actions">
           {!isDesktop && !isPwaInstalled && (installPrompt || isAppleMobile) && (

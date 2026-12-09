@@ -2,7 +2,7 @@
   "id": "./",
   "short_name": "SONIC",
   "name": "SONIC — The Ultimate Manager",
-  "description": "Your cyberpunk command deck for video, music, browser and torrent downloads.",
+  "description": "SONIC — The Ultimate Manager. Video, music, direct downloads and torrents in one neon command deck.",
   "icons": [
     {
       "src": "sonic-pwa-icon.svg",
@@ -27,7 +27,7 @@
   "scope": "./",
   "display": "standalone",
   "orientation": "any",
-  "theme_color": "#070812",
-  "background_color": "#070812",
+  "theme_color": "#090D19",
+  "background_color": "#090D19",
   "categories": ["video", "music", "utilities"]
 }
