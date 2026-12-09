@@ -9,6 +9,8 @@ SONIC Android packages the browser interface and a local media API inside one ap
 - Resolution and frame-rate selection, audio extraction formats, video container selection, and subtitle embedding.
 - Persistent queue, retry/cancel controls, download history, saved-file library, and download notifications.
 - A separate direct-file manager for HTTP/HTTPS links, batch paste, background transfers, category filtering, retry, pause/resume, and scheduled starts; files are saved in `Downloads/Sonic`.
+- A separate download browser that queues normal file links, discovers common downloadable links on a page, and routes `.torrent` files and magnet links into a dedicated torrent queue.
+- Background torrent transfers with progress, pause/resume/cancel/retry controls, restart recovery, and completed files exported to `Downloads/Sonic`.
 - Persistent bottom navigation plus a hamburger menu for home, downloads, live progress, queue, library, and settings; focused screen transitions respect reduced-motion preferences.
 - Failed downloads can retry, refresh source details, or reset the progress display; the bottom bar moves out of the way while the keyboard is open.
 - Downloads saved to the phone's `Downloads/Sonic` folder. SoundCloud prefers uploader-enabled originals and can convert available public audio; premium, private, and restricted tracks stay unavailable.
@@ -44,4 +46,5 @@ adb shell monkey -p com.sonicdownloader.mobile 1
 
 ## Licensing
 
-The bundled `youtubedl-android` and FFmpeg modules are distributed under GPL-3.0. Their source is available from [yausername/youtubedl-android](https://github.com/yausername/youtubedl-android), version 0.18.1. NanoHTTPD is distributed under BSD-3-Clause. This Android module is provided under GPL-3.0; see [LICENSE](LICENSE). Keep the corresponding source and notices available when distributing APKs.
+The bundled `youtubedl-android` and FFmpeg modules are distributed under GPL-3.0. Their source is available from [yausername/youtubedl-android](https://github.com/yausername/youtubedl-android), version 0.18.1. NanoHTTPD is distributed under BSD-3-Clause. The torrent engine uses [libtorrent4j](https://github.com/aldenml/libtorrent4j), licensed under MIT, and libtorrent, licensed under BSD-3-Clause. This Android module is provided under GPL-3.0; see [LICENSE](LICENSE). Keep the corresponding source and notices available when distributing APKs.
+
