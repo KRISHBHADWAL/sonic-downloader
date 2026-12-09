@@ -18,6 +18,8 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import android.net.Uri
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 
 class DownloadBrowserActivity : Activity() {
     private lateinit var browser: WebView
@@ -29,6 +31,11 @@ class DownloadBrowserActivity : Activity() {
         window.statusBarColor = Color.rgb(9, 14, 24)
         window.navigationBarColor = Color.rgb(9, 14, 24)
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(16, 12, 16, 8); setBackgroundColor(Color.rgb(9, 14, 24)) }
+        ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            view.setPadding(16, 12 + bars.top, 16, 8 + bars.bottom)
+            insets
+        }
         val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         address = EditText(this).apply {
             hint = "Search or enter a URL"; setSingleLine(true); textSize = 15f; setTextColor(Color.WHITE); setHintTextColor(0xff8795aa.toInt())
