@@ -13,7 +13,9 @@
         android:usesCleartextTraffic="true">
         <activity android:name=".PlayerActivity" android:exported="false" android:theme="@style/Theme.Sonic" android:configChanges="orientation|screenSize|keyboardHidden" />
         <service android:name=".DirectDownloadService" android:exported="false" android:foregroundServiceType="dataSync" />
+        <service android:name=".TorrentDownloadService" android:exported="false" android:foregroundServiceType="dataSync" />
         <receiver android:name=".ManagedDownloadAlarmReceiver" android:exported="false" />
+        <activity android:name=".DownloadBrowserActivity" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden" android:theme="@style/Theme.Sonic" />
         <activity android:name=".MainActivity" android:exported="true" android:configChanges="orientation|screenSize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -27,3 +29,4 @@
         </activity>
     </application>
 </manifest>
+
