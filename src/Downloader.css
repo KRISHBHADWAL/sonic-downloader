@@ -934,10 +934,12 @@
 .sonic-app--android #source,
 .sonic-app--android #queue,
 .sonic-app--android #downloads,
+.sonic-app--android #manager,
 .sonic-app--android #settings { display: none; }
 .sonic-app--android.sonic-app--view-source #source,
 .sonic-app--android.sonic-app--view-queue #queue,
 .sonic-app--android.sonic-app--view-downloads #downloads,
+.sonic-app--android.sonic-app--view-manager #manager,
 .sonic-app--android.sonic-app--view-settings #settings { display: block; }
 .sonic-app--android.sonic-app--view-progress #source { display: block; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; animation: android-view-enter .48s cubic-bezier(.16,.76,.26,1) both; }
 .sonic-app--android.sonic-app--view-progress #source > * { display: none !important; }
@@ -946,7 +948,25 @@
 .sonic-app--android.sonic-app--view-source #source,
 .sonic-app--android.sonic-app--view-queue #queue,
 .sonic-app--android.sonic-app--view-downloads #downloads,
+.sonic-app--android.sonic-app--view-manager #manager,
 .sonic-app--android.sonic-app--view-settings #settings { animation: android-view-enter .48s cubic-bezier(.16,.76,.26,1) both; }
+.managed-download-options { display: grid; gap: 7px; margin-top: 12px; }
+.managed-download-options label { color: #8da1b9; font: 800 9px "SFMono-Regular", Consolas, monospace; letter-spacing: .12em; }
+.managed-download-options label span { color: #5b7088; margin-left: 5px; }
+.managed-download-options input,
+.managed-download-toolbar select { min-height: 42px; border: 1px solid rgba(132,160,196,.2); border-radius: 10px; padding: 9px 11px; color: #e7f3ff; background: rgba(4,9,22,.72); color-scheme: dark; }
+.managed-download-message { margin: 12px 0 0; color: #8ceefa; font-size: 12px; }
+.managed-download-toolbar { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: end; gap: 8px; margin: 20px 0 4px; }
+.managed-download-toolbar .workspace-label { grid-column: 1 / -1; }
+.managed-download-toolbar select { width: 100%; }
+.managed-download-list { display: grid; }
+.managed-download-card { display: grid; gap: 10px; padding: 15px 2px; border-bottom: 1px solid rgba(132,160,196,.11); }
+.managed-download-summary { display: grid; justify-items: start; gap: 6px; min-width: 0; }
+.managed-download-summary strong { color: #e5f1ff; font-size: 13px; overflow-wrap: anywhere; }
+.managed-download-summary small { color: #788da6; font-size: 10px; overflow-wrap: anywhere; }
+.managed-download-progress { height: 5px; overflow: hidden; border-radius: 999px; background: rgba(132,160,196,.16); }
+.managed-download-progress span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg,#65f2ff,#bc8cff); transition: width .3s ease; }
+.managed-download-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px 14px; }
 .sonic-app--android .download-panel,
 .sonic-app--android .workspace-panel { padding: clamp(19px, 5vw, 28px); border-radius: 21px; }
 .sonic-app--android .panel-header { margin-bottom: 20px; }
@@ -1605,6 +1625,8 @@
   .settings-grid { grid-template-columns: 1fr; }
   .playlist-import-row { align-items: flex-start; flex-direction: column; }
   .workspace-actions, .queue-actions { justify-content: flex-start; }
+  .managed-download-toolbar { grid-template-columns: 1fr; }
+  .managed-download-toolbar .workspace-label { grid-column: auto; }
 }
 
 .queue-progress {
@@ -1722,7 +1744,7 @@
   width: min(500px, calc(100% - 2 * max(10px, var(--mobile-edge))));
   min-height: 64px;
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 2px;
   margin-inline: auto;
   padding: 6px;
@@ -1817,4 +1839,5 @@
 @media (prefers-reduced-motion: reduce) {
   .sonic-app--android .mobile-bottom-nav__item.is-active .mobile-bottom-nav__icon,
   .sonic-app--android .launch-splash-emblem { animation: none; }
+  .sonic-app--android .managed-download-progress span { transition: none; }
 }

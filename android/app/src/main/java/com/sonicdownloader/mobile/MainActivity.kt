@@ -181,6 +181,31 @@ class MainActivity : Activity() {
         }.getOrDefault(false)
 
         @JavascriptInterface
+        fun listManagedDownloads(): String = runCatching { ManagedDownloadStore.serialized(this@MainActivity) }.getOrDefault("[]")
+
+        @JavascriptInterface
+        fun enqueueManagedDownload(url: String, filename: String, scheduledAt: Long): String = runCatching {
+            val id = ManagedDownloadStore.add(this@MainActivity, url, filename, scheduledAt)
+            DirectDownloadService.start(this@MainActivity, id)
+            JSONObject().put("ok", true).put("id", id).toString()
+        }.getOrElse { JSONObject().put("ok", false).put("error", it.message ?: "Could not add that download.").toString() }
+
+        @JavascriptInterface
+        fun controlManagedDownload(id: String, action: String): Boolean = runCatching {
+            require(id.matches(Regex("[A-Fa-f0-9-]{36}")))
+            val serviceAction = when (action) {
+                "pause" -> DirectDownloadService.ACTION_PAUSE
+                "resume" -> DirectDownloadService.ACTION_RESUME
+                "retry" -> DirectDownloadService.ACTION_RETRY
+                "cancel" -> DirectDownloadService.ACTION_CANCEL
+                "remove" -> DirectDownloadService.ACTION_REMOVE
+                else -> error("Unknown download action.")
+            }
+            DirectDownloadService.start(this@MainActivity, id, serviceAction)
+            true
+        }.getOrDefault(false)
+
+        @JavascriptInterface
         fun deleteSavedDownload(id: String): String = runCatching {
             val uri = Uri.parse(id)
             require(uri.scheme == "content")

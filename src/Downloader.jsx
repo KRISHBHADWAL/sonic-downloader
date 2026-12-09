@@ -190,6 +190,11 @@ const Downloader = () => {
   const [pwaInstallHint, setPwaInstallHint] = useState('');
   const [menuOpen, setMenuOpen] = useState(false);
   const [activeSection, setActiveSection] = useState('home');
+  const [managedInput, setManagedInput] = useState('');
+  const [managedTasks, setManagedTasks] = useState([]);
+  const [managedFilter, setManagedFilter] = useState('all');
+  const [managedSchedule, setManagedSchedule] = useState('');
+  const [managedMessage, setManagedMessage] = useState('');
   const [launchSplashVisible, setLaunchSplashVisible] = useState(isAndroidApp);
   const [launchSplashLeaving, setLaunchSplashLeaving] = useState(false);
   const isAppleMobile = typeof navigator !== 'undefined' &&
@@ -418,6 +423,66 @@ const Downloader = () => {
     queueRef.current = queue;
     writeStorage(STORAGE_KEYS.queue, queue);
   }, [queue]);
+
+  const refreshManagedDownloads = () => {
+    const bridge = getAndroidBridge();
+    if (!bridge || typeof bridge.listManagedDownloads !== 'function') return;
+    try { setManagedTasks(JSON.parse(bridge.listManagedDownloads()) || []); }
+    catch { setManagedTasks([]); }
+  };
+
+  useEffect(() => {
+    if (!isAndroidApp || activeSection !== 'manager') return undefined;
+    refreshManagedDownloads();
+    const timer = window.setInterval(refreshManagedDownloads, 1000);
+    return () => window.clearInterval(timer);
+  }, [activeSection]);
+
+  const addManagedDownloads = () => {
+    const bridge = getAndroidBridge();
+    if (!bridge || typeof bridge.enqueueManagedDownload !== 'function') return;
+    const urls = [...new Set(managedInput.split(/[\r\n]+/).map(line => line.trim()).filter(Boolean))];
+    if (!urls.length) return;
+    if (urls.length > 40) {
+      setManagedMessage('Add up to 40 direct links at a time.');
+      return;
+    }
+    const bridgeForPermission = getAndroidBridge();
+    if (bridgeForPermission && typeof bridgeForPermission.requestNotifications === 'function') bridgeForPermission.requestNotifications();
+    const scheduledAt = managedSchedule ? new Date(managedSchedule).getTime() : 0;
+    let added = 0;
+    const errors = [];
+    urls.forEach(value => {
+      try {
+        const parsed = new URL(value);
+        if (!['http:', 'https:'].includes(parsed.protocol)) throw new Error('Only HTTP and HTTPS links are supported.');
+        const result = JSON.parse(bridge.enqueueManagedDownload(parsed.toString(), '', Number.isFinite(scheduledAt) ? scheduledAt : 0));
+        if (!result.ok) throw new Error(result.error || 'Could not add that link.');
+        added += 1;
+      } catch (error) { errors.push(error.message || 'Invalid link.'); }
+    });
+    setManagedInput('');
+    setManagedMessage(errors.length ? `${added} added · ${errors[0]}` : `${added} download${added === 1 ? '' : 's'} added to the separate file manager.`);
+    refreshManagedDownloads();
+  };
+
+  const pasteManagedLinks = () => {
+    const bridge = getAndroidBridge();
+    const clipboard = bridge && typeof bridge.readClipboard === 'function' ? bridge.readClipboard() : '';
+    if (!clipboard) {
+      setManagedMessage('There are no links in the clipboard.');
+      return;
+    }
+    setManagedInput(current => current ? current + '\\n' + clipboard : clipboard);
+  };
+
+  const manageDirectDownload = (id, action) => {
+    const bridge = getAndroidBridge();
+    if (!bridge || typeof bridge.controlManagedDownload !== 'function') return;
+    if (!bridge.controlManagedDownload(id, action)) setManagedMessage('Could not update that download.');
+    else setManagedMessage('Download ' + (action === 'remove' ? 'removed from the manager.' : action + ' requested.'));
+    window.setTimeout(refreshManagedDownloads, 180);
+  };
 
   useEffect(() => {
     writeStorage(STORAGE_KEYS.history, history);
@@ -1115,7 +1180,8 @@ const Downloader = () => {
           <button type="button" aria-current={activeSection === 'progress' ? 'page' : undefined} onClick={() => navigateTo('progress', 'source')}>03 <span>PROGRESS</span><i>◌</i></button>
           <button type="button" aria-current={activeSection === 'queue' ? 'page' : undefined} onClick={() => navigateTo('queue')}>04 <span>QUEUE</span><i>≋</i></button>
           <button type="button" aria-current={activeSection === 'downloads' ? 'page' : undefined} onClick={() => navigateTo('downloads')}>05 <span>LIBRARY</span><i>▣</i></button>
-          <button type="button" aria-current={activeSection === 'settings' ? 'page' : undefined} onClick={() => navigateTo('settings')}>06 <span>SETTINGS</span><i>⚙</i></button>
+          {isAndroidApp && <button type="button" aria-current={activeSection === 'manager' ? 'page' : undefined} onClick={() => navigateTo('manager')}>06 <span>FILE MANAGER</span><i>⇩</i></button>}
+          <button type="button" aria-current={activeSection === 'settings' ? 'page' : undefined} onClick={() => navigateTo('settings')}>07 <span>SETTINGS</span><i>⚙</i></button>
         </nav>
       </header>
 
@@ -1135,8 +1201,8 @@ const Downloader = () => {
 
         {isAndroidApp && activeSection !== 'home' && <div className="mobile-section-ribbon" key={activeSection}>
           <span className="mobile-ribbon-mark"><i /></span>
-          <div><small>SONIC / WORKSPACE</small><strong>{({ source: 'DOWNLOAD', progress: 'LIVE PROGRESS', queue: 'QUEUE MANAGER', downloads: 'YOUR LIBRARY', settings: 'SYSTEM SETTINGS' })[activeSection] || 'WORKSPACE'}</strong></div>
-          <span className="ribbon-index">{({ source: '01', progress: '02', queue: '03', downloads: '04', settings: '05' })[activeSection]}</span>
+          <div><small>SONIC / WORKSPACE</small><strong>{({ source: 'DOWNLOAD', progress: 'LIVE PROGRESS', queue: 'QUEUE MANAGER', downloads: 'YOUR LIBRARY', manager: 'FILE MANAGER', settings: 'SYSTEM SETTINGS' })[activeSection] || 'WORKSPACE'}</strong></div>
+          <span className="ribbon-index">{({ source: '01', progress: '02', queue: '03', downloads: '04', manager: '05', settings: '06' })[activeSection]}</span>
         </div>}
 
         <section className="download-panel" id="source" aria-label="Sonic Downloader">
@@ -1406,6 +1472,66 @@ const Downloader = () => {
             <button type="button" className="neon-button neon-button--primary" onClick={() => navigateTo('source')}>CHOOSE A VIDEO <span aria-hidden="true">↗</span></button>
           </section>}
         </section>
+
+        {isAndroidApp && <section className="workspace-panel direct-manager-panel" id="manager" aria-label="Direct file download manager">
+          <div className="workspace-heading">
+            <div><span className="panel-kicker">06 / GENERAL FILE TRANSFERS</span><h2>Download manager</h2></div>
+            <span className="panel-chip">{managedTasks.filter(task => ['queued', 'downloading', 'scheduled'].includes(task.status)).length} ACTIVE</span>
+          </div>
+          <p className="workspace-note">A separate manager for direct file links. Downloads run in the background, can resume when the server supports byte ranges, and save to Downloads/Sonic. Media extraction stays in the existing Download and Queue sections.</p>
+          <label className="workspace-label" htmlFor="managed-download-urls">DIRECT FILE LINKS · ONE PER LINE</label>
+          <textarea
+            id="managed-download-urls"
+            className="batch-input"
+            value={managedInput}
+            onChange={event => setManagedInput(event.target.value)}
+            placeholder="https://example.com/archive.zip"
+            rows={3}
+            autoCapitalize="off"
+            autoCorrect="off"
+          />
+          <div className="managed-download-options">
+            <label htmlFor="managed-download-schedule">START LATER <span>OPTIONAL</span></label>
+            <input id="managed-download-schedule" type="datetime-local" value={managedSchedule} onChange={event => setManagedSchedule(event.target.value)} />
+          </div>
+          <div className="workspace-actions">
+            <button type="button" className="text-button" onClick={pasteManagedLinks}>PASTE LINKS</button>
+            <button type="button" className="neon-button neon-button--primary" onClick={addManagedDownloads} disabled={!managedInput.trim()}>ADD DOWNLOADS</button>
+          </div>
+          {managedMessage && <p className="managed-download-message" role="status" aria-live="polite">{managedMessage}</p>}
+          <div className="managed-download-toolbar">
+            <label className="workspace-label" htmlFor="managed-download-filter">FILTER FILES</label>
+            <select id="managed-download-filter" value={managedFilter} onChange={event => setManagedFilter(event.target.value)}>
+              {['all', 'downloading', 'queued', 'scheduled', 'completed', 'failed', 'audio', 'video', 'images', 'documents', 'archives', 'other'].map(category => <option key={category} value={category}>{category === 'all' ? 'All downloads' : category[0].toUpperCase() + category.slice(1)}</option>)}
+            </select>
+            <button type="button" className="text-button" onClick={() => managedTasks.filter(task => task.status === 'completed').forEach(task => manageDirectDownload(task.id, 'remove'))}>CLEAR FINISHED</button>
+          </div>
+          <div className="managed-download-list">
+            {managedTasks.filter(task => managedFilter === 'all' || task.status === managedFilter || task.category === managedFilter).map(task => {
+              const percent = task.total > 0 ? Math.min(100, Math.round(task.bytes * 100 / task.total)) : 0;
+              return <article className="managed-download-card" key={task.id}>
+                <div className="managed-download-summary">
+                  <span className={'queue-status queue-status--' + task.status}>{task.status.toUpperCase()}</span>
+                  <strong>{task.filename}</strong>
+                  <small>{task.category.toUpperCase()} · {formatBytes(task.bytes)}{task.total > 0 ? ' / ' + formatBytes(task.total) : ''}</small>
+                  {task.error && <small className="queue-error">{task.error}</small>}
+                  {task.status === 'scheduled' && task.scheduledAt > 0 && <small>Starts {new Date(task.scheduledAt).toLocaleString()}</small>}
+                </div>
+                {task.status === 'downloading' && <div className="managed-download-progress" role="progressbar" aria-label={'Download progress for ' + task.filename} aria-valuemin="0" aria-valuemax="100" aria-valuenow={percent}><span style={{ width: percent + '%' }} /></div>}
+                <div className="managed-download-actions">
+                  {task.status === 'downloading' && <button type="button" className="text-button" onClick={() => manageDirectDownload(task.id, 'pause')}>Ⅱ PAUSE</button>}
+                  {['queued', 'scheduled', 'paused'].includes(task.status) && <button type="button" className="text-button" onClick={() => manageDirectDownload(task.id, 'resume')}>{task.status === 'scheduled' ? 'START NOW' : '▶ RESUME'}</button>}
+                  {['failed', 'cancelled'].includes(task.status) && <button type="button" className="text-button" onClick={() => manageDirectDownload(task.id, 'retry')}>RETRY</button>}
+                  {['queued', 'scheduled', 'downloading', 'paused'].includes(task.status) && <button type="button" className="text-button queue-error" onClick={() => manageDirectDownload(task.id, 'cancel')}>CANCEL</button>}
+                  {task.status === 'completed' && task.contentUri && <button type="button" className="text-button" onClick={() => getAndroidBridge().openSavedDownload(task.contentUri)}>OPEN FILE</button>}
+                  {!['downloading', 'queued', 'scheduled', 'paused'].includes(task.status) && <button type="button" className="text-button" onClick={() => manageDirectDownload(task.id, 'remove')}>REMOVE</button>}
+                </div>
+              </article>;
+            })}
+            {!managedTasks.some(task => managedFilter === 'all' || task.status === managedFilter || task.category === managedFilter) && <p className="workspace-empty">No downloads in this view yet. Paste a direct file link above to get started.</p>}
+          </div>
+          <p className="workspace-note">Up to two direct downloads can run at once. Scheduled items use Android alarms. Some servers do not support resumable byte-range downloads; those links restart if interrupted.</p>
+        </section>}
 
         <section className="workspace-panel" id="queue" aria-label="Download queue">
           <div className="workspace-heading">
@@ -1694,6 +1820,7 @@ const Downloader = () => {
           { section: 'progress', label: 'Progress', icon: '◷', fallback: 'source' },
           { section: 'queue', label: 'Queue', icon: '≋' },
           { section: 'downloads', label: 'Library', icon: '▣' },
+          { section: 'manager', label: 'Files', icon: '⇩' },
           { section: 'settings', label: 'Settings', icon: '⚙' }
         ].map(tab => <button
           key={tab.section}
