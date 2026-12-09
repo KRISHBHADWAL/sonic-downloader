@@ -1,4 +1,4 @@
-﻿package com.sonicdownloader.mobile
+package com.sonicdownloader.mobile
 
 import android.content.Context
 import com.yausername.youtubedl_android.YoutubeDL
@@ -195,9 +195,14 @@ class LocalApiServer(context: Context) : NanoHTTPD("127.0.0.1", PORT) {
         val processId = UUID.randomUUID().toString()
         val folder = File(appContext.cacheDir, "sonic-downloads/$processId").apply { mkdirs() }
         val output = File(folder, "%(title).150B [%(id)s].%(ext)s").absolutePath
-        val request = YoutubeDLRequest(url).apply {
+        fun buildRequest(androidVrFallback: Boolean): YoutubeDLRequest = YoutubeDLRequest(url).apply {
             addOption("--no-playlist"); addOption("--no-warnings"); addOption("--newline")
             addOption("-o", output); addOption("--print", "after_move:SONIC_OUTPUT:%(filepath)s")
+            if (androidVrFallback && isYoutube(url)) {
+                // This YouTube client currently avoids GVS PO-token requirements, which
+                // can otherwise surface as a 403 after format selection on Android.
+                addOption("--extractor-args", "youtube:player_client=android_vr")
+            }
             if (soundCloudOnly) {
                 addOption("-f", "download")
             } else if (mediaType == "audio") {
@@ -227,11 +232,22 @@ class LocalApiServer(context: Context) : NanoHTTPD("127.0.0.1", PORT) {
             }
             try {
                 send("progress", JSONObject().put("percent", 0).put("stage", if (soundCloudOnly) "Checking SoundCloud download permission" else "Connecting to platform"))
-                YoutubeDL.getInstance().execute(request, processId) { percent, eta, _ ->
+                val progress = { percent: Float, eta: Long, _: String ->
                     if (percent >= 0f) {
                         send("progress", JSONObject().put("percent", percent).put("eta", eta)
                             .put("stage", if (percent < 100f) "Downloading media" else "Finalizing media"))
                     }
+                }
+                try {
+                    YoutubeDL.getInstance().execute(buildRequest(false), processId, progress)
+                } catch (error: Throwable) {
+                    if (!isYoutube(url) || !error.message.orEmpty().contains("403")) throw error
+                    // The selected default YouTube format was rejected. Retry once with
+                    // YouTube's token-free Android VR client, which serves fewer videos
+                    // but can provide a compatible stream for this video.
+                    folder.listFiles()?.filter { it.isFile }?.forEach { it.delete() }
+                    send("progress", JSONObject().put("percent", 0).put("stage", "Retrying with a compatible YouTube stream"))
+                    YoutubeDL.getInstance().execute(buildRequest(true), processId, progress)
                 }
                 val file = folder.walkTopDown().firstOrNull { it.isFile && !it.name.endsWith(".part") }
                     ?: throw IllegalStateException("yt-dlp completed without creating a media file.")
@@ -333,4 +349,5 @@ class LocalApiServer(context: Context) : NanoHTTPD("127.0.0.1", PORT) {
 
     companion object { const val PORT = 47631 }
 }
+
 

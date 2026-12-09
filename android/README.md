@@ -14,6 +14,8 @@ SONIC Android packages the browser interface and a local media API inside one ap
 
 The phone needs an internet connection to retrieve media. Private, login-protected, region-restricted, or otherwise unavailable sources can fail, and yt-dlp support can change when media sites change. YouTube, Instagram, Snapchat, and SoundCloud are accepted according to the browser app's URL rules.
 
+If a YouTube stream returns HTTP 403 after format selection, the Android app retries once using YouTube's Android VR player client, which can avoid token-related stream denials for eligible videos. Some videos are not available through that client, so the retry is best-effort.
+
 ## Build
 
 After changing the React app, copy its fresh production bundle into Android assets:
@@ -40,3 +42,4 @@ adb shell monkey -p com.sonicdownloader.mobile 1
 ## Licensing
 
 The bundled `youtubedl-android` and FFmpeg modules are distributed under GPL-3.0. Their source is available from [yausername/youtubedl-android](https://github.com/yausername/youtubedl-android), version 0.18.1. NanoHTTPD is distributed under BSD-3-Clause. This Android module is provided under GPL-3.0; see [LICENSE](LICENSE). Keep the corresponding source and notices available when distributing APKs.
+
