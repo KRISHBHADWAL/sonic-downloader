@@ -597,6 +597,11 @@ const Downloader = () => {
             { url: next.url },
             { timeout: 120000, signal: controller.signal, headers: API_HEADERS }
           );
+          const itemTitle = infoResponse.data.title || infoResponse.data.artist || next.url;
+          const itemThumbnail = safeImageUrl(infoResponse.data.thumbnail);
+          updateQueue(current => current.map(item => item.id === next.id
+            ? { ...item, title: itemTitle, thumbnail: itemThumbnail }
+            : item));
           let endpoint;
           let payload;
 
@@ -1429,9 +1434,17 @@ const Downloader = () => {
             {queue.length ? queue.map(item => (
               <div className="queue-item" key={item.id}>
                 <div className="queue-item-main">
-                  <span className={'queue-status queue-status--' + item.status}>{item.status.toUpperCase()}</span>
-                  <strong>{item.title || item.url}</strong>
-                  <small>{item.mode === 'music' ? 'SOUNDCLOUD' : 'VIDEO'} · {item.filename || item.url}</small>
+                  <div className="queue-item-preview">
+                    <div className="queue-item-artwork" aria-hidden="true">
+                      <span>{item.mode === 'music' ? '♫' : '▶'}</span>
+                      {item.thumbnail && <img src={item.thumbnail} alt="" loading="lazy" referrerPolicy="no-referrer" onError={event => { event.currentTarget.style.display = 'none'; }} />}
+                    </div>
+                    <div className="queue-item-summary">
+                      <span className={'queue-status queue-status--' + item.status}>{item.status.toUpperCase()}</span>
+                      <strong>{item.title || item.url}</strong>
+                      <small>{item.mode === 'music' ? 'SOUNDCLOUD' : 'VIDEO'} · {item.filename || item.url}</small>
+                    </div>
+                  </div>
                   {item.status === 'downloading' && (
                     <>
                       <div className="queue-progress" role="progressbar" aria-label="Queue item progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow={item.progress || 0}>

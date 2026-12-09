@@ -1495,6 +1495,12 @@
 }
 .queue-item-main,
 .history-item > div { display: grid; min-width: 0; gap: 5px; }
+.queue-item-preview { display: grid; grid-template-columns: 76px minmax(0, 1fr); align-items: center; gap: 12px; min-width: 0; }
+.queue-item-artwork { position: relative; display: grid; place-items: center; width: 76px; height: 54px; overflow: hidden; border: 1px solid rgba(101,242,255,.18); border-radius: 9px; color: #8ceefa; background: linear-gradient(140deg, rgba(101,242,255,.12), rgba(167,139,250,.12)); font-size: 19px; }
+.queue-item-artwork img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; background: #080e1b; }
+.queue-item-summary { display: grid; justify-items: start; gap: 5px; min-width: 0; }
+.queue-item-summary strong,
+.queue-item-summary small { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
 .queue-item-main strong,
 .history-item strong {
   color: #e5f1ff;
@@ -1751,16 +1757,47 @@
 .sonic-app--android .mobile-bottom-nav__icon { font: 18px/1 system-ui, sans-serif; }
 .sonic-app--android .mobile-bottom-nav__label { overflow: hidden; max-width: 100%; color: inherit; font: 700 8px/1.1 system-ui, sans-serif; letter-spacing: .01em; text-overflow: ellipsis; white-space: nowrap; }
 .sonic-app--android .mobile-bottom-nav__item.is-active .mobile-bottom-nav__icon { animation: tab-select .22s cubic-bezier(.16,.76,.26,1) both; }
+.sonic-app--android .mobile-bottom-nav__item:active { transform: scale(.94); }
 .sonic-app--android:has(input:focus, textarea:focus, select:focus) .mobile-bottom-nav {
   transform: translateY(calc(100% + env(safe-area-inset-bottom)));
   opacity: 0;
   pointer-events: none;
 }
 
+/* Keep phone motion short and interaction-led; avoid perpetual repaint-heavy effects. */
+.sonic-app--android::before { animation: none; }
+.sonic-app--android .status-dot { animation: none; }
+.sonic-app--android .mobile-ribbon-mark i { animation: none; }
+.sonic-app--android .mobile-section-ribbon { animation: android-ribbon-in .28s cubic-bezier(.2,.75,.25,1) both; }
+.sonic-app--android .download-panel,
+.sonic-app--android .workspace-panel,
+.sonic-app--android .progress-panel,
+.sonic-app--android .queue-item,
+.sonic-app--android .history-item {
+  transition: border-color .18s ease, background-color .18s ease;
+}
+.sonic-app--android .queue-progress > span,
+.sonic-app--android .sonic-progress-fill { transition: width .24s cubic-bezier(.2,.75,.25,1); }
+.sonic-app--android .mobile-bottom-nav__item { transition: color .16s ease, background-color .16s ease, transform .16s cubic-bezier(.2,.75,.25,1); }
+.sonic-app--android .mobile-bottom-nav__item.is-active .mobile-bottom-nav__icon { animation: tab-select .18s cubic-bezier(.2,.75,.25,1) both; }
+.sonic-app--android button:not(:disabled),
+.sonic-app--android select,
+.sonic-app--android input,
+.sonic-app--android textarea { transition: border-color .16s ease, box-shadow .16s ease, background-color .16s ease, transform .14s cubic-bezier(.2,.75,.25,1); }
+.sonic-app--android button:not(:disabled):focus-visible,
+.sonic-app--android a:focus-visible { outline: 2px solid rgba(101,242,255,.72); outline-offset: 3px; }
+.sonic-app--android .neon-button:not(:disabled):active { filter: brightness(1.08); }
+.sonic-app--android .home-console { transition: border-color .18s ease, transform .18s ease; }
+@media (hover: hover) and (pointer: fine) {
+  .sonic-app--android .mobile-bottom-nav__item:hover { background-color: rgba(101,242,255,.07); }
+  .sonic-app--android .home-console:hover { transform: translateY(-2px); border-color: rgba(101,242,255,.34); }
+}
+
 @keyframes android-view-enter { from { opacity: 0; } to { opacity: 1; } }
 @keyframes ribbon-reveal { from { opacity: 0; } to { opacity: 1; } }
 @keyframes splash-emblem-in { from { opacity: 0; transform: perspective(500px) rotateY(-12deg) rotateX(7deg) scale(.92); } to { opacity: 1; transform: perspective(500px) rotateY(0) rotateX(0) scale(1); } }
 @keyframes tab-select { from { transform: translateY(2px) scale(.9); } to { transform: translateY(0) scale(1); } }
+@keyframes android-ribbon-in { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
 
 @media (max-width: 360px) {
   .sonic-app--android .mobile-bottom-nav { gap: 0; padding-inline: 4px; }
