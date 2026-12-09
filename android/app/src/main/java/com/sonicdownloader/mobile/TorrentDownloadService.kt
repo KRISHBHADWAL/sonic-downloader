@@ -72,7 +72,12 @@ class TorrentDownloadService : Service() {
                 if (handle != null && handle.isValid) { handle.resume(); TorrentTaskStore.put(this, task.copy(status = "downloading", error = "")) }
                 else addTask(task.copy(status = "queued", error = ""))
             } } }
-            ACTION_CANCEL, ACTION_REMOVE -> id?.let { io.execute { handles.remove(it)?.let { h -> session?.remove(h) }; if (intent.action == ACTION_REMOVE) TorrentTaskStore.remove(this, it) else TorrentTaskStore.list(this).firstOrNull { t -> t.id == it }?.let { task -> TorrentTaskStore.put(this, task.copy(status = "cancelled")) } } }
+            ACTION_CANCEL, ACTION_REMOVE -> id?.let { io.execute {
+                handles.remove(it)?.let { handle -> session?.remove(handle) }
+                File(filesDir, "torrent-downloads/$it").deleteRecursively()
+                if (intent.action == ACTION_REMOVE) TorrentTaskStore.remove(this, it)
+                else TorrentTaskStore.list(this).firstOrNull { task -> task.id == it }?.let { task -> TorrentTaskStore.put(this, task.copy(status = "cancelled")) }
+            } }
         }
         return START_STICKY
     }
