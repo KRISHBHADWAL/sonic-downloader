@@ -46,6 +46,7 @@ const ALLOWED_HOSTS = (process.env.ALLOWED_VIDEO_HOSTS ||
   'youtube.com,www.youtube.com,youtu.be,m.youtube.com,music.youtube.com,instagram.com,www.instagram.com,m.instagram.com,snapchat.com,www.snapchat.com,story.snapchat.com')
   .split(',').map(host => host.trim().toLowerCase()).filter(Boolean);
 const SOUNDCLOUD_HOSTS = new Set(['soundcloud.com', 'www.soundcloud.com', 'm.soundcloud.com']);
+const SOUNDCLOUD_SHORT_HOST = 'on.soundcloud.com';
 const YOUTUBE_HOSTS = new Set(['youtube.com', 'www.youtube.com', 'm.youtube.com', 'music.youtube.com', 'youtu.be']);
 const API_TOKEN = process.env.SONIC_API_TOKEN || '';
 
@@ -134,6 +135,53 @@ function validateSoundCloudUrl(value) {
     return { error: 'Use an individual SoundCloud track URL. Playlists and profile pages are not supported.' };
   }
   return { url: parsed.toString() };
+}
+
+function validateSoundCloudShortLink(value) {
+  if (typeof value !== 'string' || value.length > MAX_URL_LENGTH) return { error: 'Enter a valid SoundCloud share link.' };
+  let parsed;
+  try { parsed = new URL(value); } catch { return { error: 'Enter a valid SoundCloud share link.' }; }
+  if (parsed.protocol !== 'https:' || parsed.hostname.toLowerCase() !== SOUNDCLOUD_SHORT_HOST ||
+      parsed.username || parsed.password || parsed.port ||
+      !/^\/[A-Za-z0-9_-]{6,128}\/?$/.test(parsed.pathname)) {
+    return { error: 'Enter a valid SoundCloud share link.' };
+  }
+  return { url: parsed.toString() };
+}
+
+async function resolveSoundCloudShortLink(value) {
+  let parsed;
+  try { parsed = new URL(value); } catch { return { url: value }; }
+  if (parsed.hostname.toLowerCase() !== SOUNDCLOUD_SHORT_HOST) return { url: value };
+
+  const shortLink = validateSoundCloudShortLink(value);
+  if (shortLink.error) return shortLink;
+  try {
+    const redirect = await new Promise((resolve, reject) => {
+      const request = https.request(shortLink.url, {
+        method: 'HEAD',
+        headers: { 'User-Agent': 'Mozilla/5.0 SONIC Downloader' },
+        timeout: 10000
+      }, response => {
+        response.resume();
+        resolve({ status: response.statusCode || 0, location: response.headers.location });
+      });
+      request.once('timeout', () => request.destroy(new Error('SoundCloud share link timed out.')));
+      request.once('error', reject);
+      request.end();
+    });
+    if (![301, 302, 303, 307, 308].includes(redirect.status) || typeof redirect.location !== 'string') {
+      return { error: 'SoundCloud did not return a track link for this share URL.' };
+    }
+    const destination = new URL(redirect.location, shortLink.url);
+    if (destination.protocol !== 'https:' || !SOUNDCLOUD_HOSTS.has(destination.hostname.toLowerCase()) ||
+        destination.username || destination.password || destination.port) {
+      return { error: 'This SoundCloud share link did not redirect to a supported SoundCloud page.' };
+    }
+    return { url: destination.toString() };
+  } catch {
+    return { error: 'Could not open this SoundCloud share link. Check your connection or paste the full track URL.' };
+  }
 }
 
 
@@ -600,8 +648,10 @@ app.post('/video-info', (req, res) => {
   );
 });
 
-app.post('/music-info', (req, res) => {
-  const checked = validateSoundCloudUrl(req.body && req.body.url);
+app.post('/music-info', async (req, res) => {
+  const resolved = await resolveSoundCloudShortLink(req.body && req.body.url);
+  if (resolved.error) return res.status(400).json({ error: resolved.error });
+  const checked = validateSoundCloudUrl(resolved.url);
   if (checked.error) return res.status(400).json({ error: checked.error });
 
   let cookieArgs;
@@ -632,8 +682,10 @@ app.post('/music-info', (req, res) => {
   );
 });
 
-app.post('/music-download', (req, res) => {
-  const checked = validateSoundCloudUrl(req.body && req.body.url);
+app.post('/music-download', async (req, res) => {
+  const resolved = await resolveSoundCloudShortLink(req.body && req.body.url);
+  if (resolved.error) return res.status(400).json({ error: resolved.error });
+  const checked = validateSoundCloudUrl(resolved.url);
   if (checked.error) return res.status(400).json({ error: checked.error });
 
   let cookieArgs;
@@ -671,9 +723,13 @@ app.post('/music-download', (req, res) => {
 });
 
 
-app.post('/playlist-info', (req, res) => {
+app.post('/playlist-info', async (req, res) => {
   const mode = req.body && req.body.mode;
-  const checked = validatePlaylistUrl(mode, req.body && req.body.url);
+  const resolved = mode === 'music'
+    ? await resolveSoundCloudShortLink(req.body && req.body.url)
+    : { url: req.body && req.body.url };
+  if (resolved.error) return res.status(400).json({ error: resolved.error });
+  const checked = validatePlaylistUrl(mode, resolved.url);
   if (checked.error) return res.status(400).json({ error: checked.error });
 
   let cookieArgs = [];
