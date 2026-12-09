@@ -11,8 +11,8 @@ android {
         applicationId = "com.sonicdownloader.mobile"
         minSdk = 29
         targetSdk = 35
-        versionCode = 10
-        versionName = "1.0.9"
+        versionCode = 11
+        versionName = "1.1.0"
     }
 
     compileOptions {
@@ -44,4 +44,3 @@ dependencies {
     implementation("org.libtorrent4j:libtorrent4j-android-arm64:2.1.0-39")
     implementation("org.libtorrent4j:libtorrent4j-android-x86_64:2.1.0-39")
 }
-

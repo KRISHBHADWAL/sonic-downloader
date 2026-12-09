@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="320" viewBox="0 0 1200 320" role="img" aria-labelledby="title desc">
+  <title id="title">SONIC — The Ultimate Manager</title>
+  <desc id="desc">Cyberpunk command deck for video, music, file and torrent downloads.</desc>
+  <defs>
+    <linearGradient id="edge" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#62f4ff"/><stop offset=".52" stop-color="#9c7bff"/><stop offset="1" stop-color="#ff59d6"/></linearGradient>
+    <linearGradient id="titleGlow" x1="0" y1="0" x2="1" y2="0"><stop stop-color="#b6fbff"/><stop offset=".58" stop-color="#a792ff"/><stop offset="1" stop-color="#ff83e3"/></linearGradient>
+    <radialGradient id="glow"><stop stop-color="#391b67" stop-opacity=".8"/><stop offset="1" stop-color="#070812" stop-opacity="0"/></radialGradient>
+    <pattern id="grid" width="42" height="42" patternUnits="userSpaceOnUse"><path d="M42 0H0V42" fill="none" stroke="#62f4ff" stroke-opacity=".12"/></pattern>
+    <filter id="soft"><feGaussianBlur stdDeviation="12"/></filter>
+  </defs>
+  <rect width="1200" height="320" rx="24" fill="#070812"/>
+  <rect width="1200" height="320" rx="24" fill="url(#glow)"/>
+  <rect width="1200" height="320" rx="24" fill="url(#grid)"/>
+  <rect x="12" y="12" width="1176" height="296" rx="18" fill="none" stroke="url(#edge)" stroke-opacity=".78" stroke-width="2"/>
+  <path d="M30 46h96M1074 46h96M30 274h210M960 274h210" stroke="#62f4ff" stroke-opacity=".45"/>
+  <circle cx="1100" cy="78" r="4" fill="#62f4ff"/><circle cx="1100" cy="78" r="14" fill="#62f4ff" opacity=".17" filter="url(#soft)"/>
+  <g transform="translate(92 84)">
+    <path d="M110 8c-18-19-58-20-79-6-20 14-18 39 5 50 14 7 31 11 54 17 26 7 34 22 22 42-15 25-64 31-105 9" fill="none" stroke="#b6fbff" stroke-linecap="round" stroke-linejoin="round" stroke-width="11"/>
+    <path d="m94 44-31 45h23l-13 48 52-67H96l18-26z" fill="#ffe66d"/>
+  </g>
+  <text x="292" y="137" fill="url(#titleGlow)" font-family="Arial,Helvetica,sans-serif" font-size="64" font-weight="900" letter-spacing="7">SONIC</text>
+  <text x="296" y="182" fill="#f2f4ff" font-family="Arial,Helvetica,sans-serif" font-size="23" font-weight="700" letter-spacing="3">THE ULTIMATE MANAGER</text>
+  <text x="298" y="230" fill="#8b9bb9" font-family="Consolas,monospace" font-size="14" letter-spacing="2">ONE COMMAND DECK. EVERY DOWNLOAD.</text>
+  <text x="36" y="65" fill="#62f4ff" font-family="Consolas,monospace" font-size="10" letter-spacing="1.7">SONIC / SYSTEM 001</text>
+  <text x="1005" y="65" fill="#ff83e3" font-family="Consolas,monospace" font-size="10" letter-spacing="1.7">CORE ONLINE</text>
+  <path d="M36 286h1128" stroke="#9c7bff" stroke-opacity=".3"/>
+  <path d="M36 286h210" stroke="url(#edge)" stroke-width="3"/>
+</svg>

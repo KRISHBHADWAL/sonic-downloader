@@ -1,24 +1,26 @@
 <!--
-  SONIC Downloader · main project README
-  Animated wordmark maintained locally in assets/sonic-banner.gif.
+  SONIC — The Ultimate Manager · main project README
+  Cyberpunk brand banner maintained locally in assets/sonic-manager-banner.svg.
 -->
 
 <p align="center">
   <a href="https://github.com/KRISHBHADWAL/sonic-downloader">
-    <img src="./assets/sonic-banner.gif" alt="SONIC Downloader — animated neon wordmark" width="900" />
+    <img src="./assets/sonic-manager-banner.svg" alt="SONIC — The Ultimate Manager, cyberpunk neon command deck" width="900" />
   </a>
 </p>
 
 <p align="center">
-  <strong>A local-first media workspace for supported video sources and SoundCloud audio, with playlist import, batch queues, browser delivery, and a native desktop file library.</strong>
+  <strong>Your cyberpunk command deck for video, music, browser-captured files, torrents, playback and queue control.</strong>
   <br />
-  Switch modes, inspect media, and follow the download pipeline in a neon-lit interface.
+  SONIC — The Ultimate Manager. Built for your phone and desktop.
 </p>
 
 <p align="center">
   <a href="https://github.com/KRISHBHADWAL/sonic-downloader/actions/workflows/ci.yml">
     <img src="https://github.com/KRISHBHADWAL/sonic-downloader/actions/workflows/ci.yml/badge.svg?branch=master" alt="CI status" />
   </a>
+  <a href="https://github.com/KRISHBHADWAL/sonic-downloader/releases/latest">Android release</a> ·
+  <a href="https://github.com/KRISHBHADWAL">Creator profile</a>
   <img src="https://img.shields.io/badge/Node.js-22.22.2%2B-43853D?logo=node.js&logoColor=white" alt="Node.js 22.22.2 or newer" />
   <img src="https://img.shields.io/badge/React-19-20232A?logo=react&logoColor=61DAFB" alt="React 19" />
   <img src="https://img.shields.io/badge/Vite-8.4-646CFF?logo=vite&logoColor=white" alt="Vite 8.4" />
@@ -39,12 +41,14 @@
 
 ## ⚡ What is SONIC?
 
-**SONIC Downloader** is a local-first media utility built around one compact interface and two modes:
+**SONIC — The Ultimate Manager** is a local-first download workspace built around one command deck:
 
 - **VIDEO** — inspect available formats, choose a resolution and frame rate, and download supported videos.
 - **MUSIC** — inspect individual SoundCloud tracks; save the uploader-enabled original file or convert available public audio when no original file is offered.
+- **FILES** — use the separate Android file manager for direct links, in-app browser capture, batch transfers, and torrents.
+- **PLAYBACK** — listen to supported audio and watch supported video in the Android app.
 
-The same React interface is available as a browser app and as a native Electron desktop app. Both modes share live preparation progress, the sequential queue, playlist imports, and the local Express backend.
+The React interface runs in a browser or Electron desktop shell. The standalone Android app includes the same media workspace plus on-device file and torrent managers, an in-app browser, and native playback.
 
 ## 🎛️ Modes & features
 
@@ -194,7 +198,7 @@ Open **http://127.0.0.1:5173** after the API and frontend report that they are r
 
 ### Standalone Android app
 
-For a phone-only install with no computer or local server, use the native app in [`android/`](android/README.md). It bundles yt-dlp, QuickJS, and FFmpeg and saves downloads directly in the phone's `Downloads/Sonic` folder. Build instructions and platform limits are in the Android guide.
+For a phone-only install with no computer or local server, install **SONIC — The Ultimate Manager** from the [latest Android release](https://github.com/KRISHBHADWAL/sonic-downloader/releases/latest). The app bundles yt-dlp, QuickJS, FFmpeg and the torrent engine; it includes a separate in-app browser and file manager, and saves completed downloads to the phone's `Downloads/Sonic` folder. Get the [arm64 APK](https://github.com/KRISHBHADWAL/sonic-downloader/releases/latest/download/SONIC-Android-arm64-v1.1.0.apk) for most phones or the [x86_64 APK](https://github.com/KRISHBHADWAL/sonic-downloader/releases/latest/download/SONIC-Android-x86_64-v1.1.0.apk) for x86_64 devices and emulators. See the [Android guide](android/README.md) for build instructions and platform details.
 
 ### Install SONIC on a phone over your home Wi-Fi
 
@@ -251,7 +255,7 @@ npm run desktop:pack:dir
 
 Windows builds use NSIS, macOS builds use DMG, and Linux builds use AppImage. See [desktop/README.md](desktop/README.md) for setup, signing, the native file library, and security details.
 
-## 🎮 Using Sonic Downloader
+## 🎮 Using SONIC — The Ultimate Manager
 
 The browser and desktop apps share the same interface. Start the mode you installed above, then use the relevant workflow below.
 
@@ -496,7 +500,7 @@ GitHub Actions runs the frontend tests, desktop security tests, relative-asset p
 ```text
 sonic-downloader/
 ├── assets/
-│   └── sonic-banner.gif
+│   └── sonic-manager-banner.svg
 ├── desktop/
 │   ├── main.cjs
 │   ├── preload.cjs
@@ -545,11 +549,16 @@ sonic-downloader/
 
 ---
 
+## Support the project
+
+If SONIC is useful to you, [star the repository](https://github.com/KRISHBHADWAL/sonic-downloader), [open an issue with feedback](https://github.com/KRISHBHADWAL/sonic-downloader/issues), or [follow the creator](https://github.com/KRISHBHADWAL) for more work. Only download media you own or have permission to save.
+
 <p align="center">
-  <strong>SONIC ⚡ DOWNLOADER</strong>
+  <strong>SONIC — THE ULTIMATE MANAGER</strong>
   <br />
-  <sub>One interface. Two modes. Built for the dark.</sub>
+  <sub>ONE COMMAND DECK. EVERY DOWNLOAD.</sub>
   <br /><br />
   <a href="https://github.com/KRISHBHADWAL/sonic-downloader">Repository</a> ·
-  <a href="https://github.com/KRISHBHADWAL/sonic-downloader/issues">Report an issue</a>
+  <a href="https://github.com/KRISHBHADWAL/sonic-downloader/issues">Support & feedback</a> ·
+  <a href="https://github.com/KRISHBHADWAL">Creator</a>
 </p>

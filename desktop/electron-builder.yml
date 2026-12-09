@@ -1,5 +1,5 @@
 appId: com.krishbhadwal.sonicdownloader
-productName: Sonic Downloader
+productName: SONIC The Ultimate Manager
 electronVersion: 45.5.0
 asar: true
 compression: normal
@@ -19,7 +19,7 @@ extraResources:
 win:
   target:
     - nsis
-  artifactName: Sonic-Downloader-${version}-${arch}-setup.${ext}
+  artifactName: SONIC-Ultimate-Manager-${version}-${arch}-setup.${ext}
 nsis:
   oneClick: false
   perMachine: false
@@ -28,9 +28,9 @@ mac:
   target:
     - dmg
   category: public.app-category.utilities
-  artifactName: Sonic-Downloader-${version}-${arch}.${ext}
+  artifactName: SONIC-Ultimate-Manager-${version}-${arch}.${ext}
 linux:
   target:
     - AppImage
   category: Utility
-  artifactName: Sonic-Downloader-${version}-${arch}.${ext}
+  artifactName: SONIC-Ultimate-Manager-${version}-${arch}.${ext}

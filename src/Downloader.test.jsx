@@ -400,7 +400,7 @@ describe('download workspace', () => {
 
     expect(await screen.findByText(/your file is ready/i)).toBeInTheDocument();
     await waitFor(() => expect(notification).toHaveBeenCalledWith({
-      title: 'Sonic Downloader',
+      title: 'SONIC — The Ultimate Manager',
       body: 'Your download is ready: notify-demo.mp4'
     }));
     expect(openedUrls).toEqual(['http://127.0.0.1:4000/download/notify-ticket']);

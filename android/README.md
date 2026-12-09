@@ -1,6 +1,6 @@
-# SONIC for Android
+# SONIC — The Ultimate Manager for Android
 
-SONIC Android packages the browser interface and a local media API inside one app. The React screen, yt-dlp, QuickJS, and FFmpeg run on the phone; the app starts a loopback-only server for its own WebView. No computer, Node.js server, or pairing code is needed after installation.
+SONIC — The Ultimate Manager packages its cyberpunk command deck and local media engine inside one Android app. The React interface, yt-dlp, QuickJS, FFmpeg and torrent engine run on the phone; the app starts a loopback-only server for its own WebView. No computer, Node.js server, or pairing code is needed after installation.
 
 ## Features
 
@@ -16,6 +16,8 @@ SONIC Android packages the browser interface and a local media API inside one ap
 - Downloads saved to the phone's `Downloads/Sonic` folder. SoundCloud prefers uploader-enabled originals and can convert available public audio; premium, private, and restricted tracks stay unavailable.
 - Play supported saved audio and video inside SONIC with the native player, seeking, playback controls, and a lightweight animated audio cover.
 - Android share-sheet link intake; Android 10 (API 29) or newer; arm64 phones and x86_64 emulators.
+- Responsive phone layouts include safe-area spacing, a compact seven-section navigation dock, landscape support, and reduced-motion handling.
+- Open-source project links on the home screen connect to the repository and creator profile.
 
 The phone needs an internet connection to retrieve media. Private, login-protected, region-restricted, or otherwise unavailable sources can fail, and yt-dlp support can change when media sites change. Public YouTube, Instagram, Snapchat, TikTok, X/Twitter, and Pinterest post URLs, plus SoundCloud track/set URLs, are accepted.
 
@@ -35,7 +37,13 @@ Then build from this directory using Android SDK Platform 36 and JDK 17 or newer
 ./gradlew.bat assembleDebug
 ```
 
+For a versioned release build, use `assembleRelease` with the configured release signing credentials. The GitHub release page contains the ready-to-install debug-signed APKs for supported CPU types.
+
 The APKs are written to `app/build/outputs/apk/debug/`. Use `app-arm64-v8a-debug.apk` for most current Android phones. The APK includes native Python, QuickJS, and FFmpeg libraries, so it is substantially larger than the web bundle. `android/local.properties` is a machine-local SDK path and is not committed.
+
+### Latest installable build
+
+The [v1.1.0 GitHub release](https://github.com/KRISHBHADWAL/sonic-downloader/releases/tag/v1.1.0) includes an arm64 APK for most Android phones and an x86_64 APK for compatible devices and emulators. These direct-install APKs are signed with the development key; app-store distribution requires a production signing key.
 
 To install and launch on a connected phone or running emulator:
 
@@ -47,4 +55,3 @@ adb shell monkey -p com.sonicdownloader.mobile 1
 ## Licensing
 
 The bundled `youtubedl-android` and FFmpeg modules are distributed under GPL-3.0. Their source is available from [yausername/youtubedl-android](https://github.com/yausername/youtubedl-android), version 0.18.1. NanoHTTPD is distributed under BSD-3-Clause. The torrent engine uses [libtorrent4j](https://github.com/aldenml/libtorrent4j), licensed under MIT, and libtorrent, licensed under BSD-3-Clause. This Android module is provided under GPL-3.0; see [LICENSE](LICENSE). Keep the corresponding source and notices available when distributing APKs.
-

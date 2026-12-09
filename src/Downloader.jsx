@@ -836,7 +836,7 @@ const Downloader = () => {
       if (componentMountedRef.current && (completedCount || failedCount)) {
         notifyIfEnabled(
           preferences.notifications,
-          'Sonic Downloader',
+          'SONIC — The Ultimate Manager',
           completedCount + ' completed · ' + failedCount + ' failed'
         );
       }
@@ -1098,7 +1098,7 @@ const Downloader = () => {
           : isAndroidApp ? 'Your file was saved to Downloads/Sonic on this phone.' : 'Your file is ready. Check your browser download manager for the transfer.');
       notifyIfEnabled(
         preferences.notifications,
-        'Sonic Downloader',
+        'SONIC — The Ultimate Manager',
         isDesktop
           ? 'Saved ' + (result.filename || 'your media file')
           : 'Your download is ready: ' + (result.filename || 'media file')
@@ -1171,8 +1171,8 @@ const Downloader = () => {
               <path className="splash-logo-bolt" d="M62 37 44 59h14l-9 22 26-30H61z" />
             </svg>
           </div>
-          <strong>SONIC<span>DOWNLOADER</span></strong>
-          <small>LOCAL MEDIA / READY</small>
+          <strong>SONIC<span>THE ULTIMATE MANAGER</span></strong>
+          <small>THE ULTIMATE MANAGER / READY</small>
           <div className="splash-loading-line"><i /></div>
         </div>
       </div>}
@@ -1180,11 +1180,11 @@ const Downloader = () => {
       <div className="ambient ambient--violet" aria-hidden="true" />
 
       <header className="topbar">
-        <a className="brand" href="/" aria-label="Sonic Downloader home">
-          <span className="brand-mark">S<span>⚡</span></span>
+        <a className="brand" href="/" aria-label="SONIC — The Ultimate Manager home">
+          <span className="brand-mark" aria-hidden="true"><svg viewBox="0 0 40 40"><path d="M28 10c-2-3-7-4-12-3-6 2-8 7-5 10 2 2 5 3 10 4 5 1 7 3 6 6-1 5-9 7-17 3"/><path className="brand-mark-bolt" d="m22 13-9 12h7l-3 9 12-15h-7l4-6z"/></svg></span>
           <span className="brand-copy">
-            <strong>SONIC<span>DOWNLOADER</span></strong>
-            <small>MEDIA EXTRACTION SYSTEM</small>
+            <strong>SONIC</strong>
+            <small>THE ULTIMATE MANAGER</small>
           </span>
         </a>
         <div className="topbar-actions">
@@ -1207,7 +1207,7 @@ const Downloader = () => {
         </div>
         {menuOpen && <button className="menu-backdrop" type="button" aria-label="Close navigation menu" onClick={() => setMenuOpen(false)} />}
         <nav id="sonic-navigation" className={'menu-drawer' + (menuOpen ? ' menu-drawer--open' : '')} aria-label="Main navigation" aria-hidden={!menuOpen}>
-          <span className="menu-eyebrow">JUMP TO</span>
+          <span className="menu-eyebrow">COMMAND DECK / JUMP TO</span>
           <button type="button" aria-current={activeSection === 'home' ? 'page' : undefined} onClick={() => navigateTo('home')}>01 <span>HOME</span><i>⌂</i></button>
           <button type="button" aria-current={activeSection === 'source' ? 'page' : undefined} onClick={() => navigateTo('source')}>02 <span>DOWNLOAD</span><i>↓</i></button>
           <button type="button" aria-current={activeSection === 'progress' ? 'page' : undefined} onClick={() => navigateTo('progress', 'source')}>03 <span>PROGRESS</span><i>◌</i></button>
@@ -1222,14 +1222,18 @@ const Downloader = () => {
 
       <main className="page-content">
         <section className="hero" id="home">
-          <div className="eyebrow"><span className="eyebrow-line" /> ONE TOOL. TWO MODES. <span className="eyebrow-index">SYS // 001</span></div>
-          <h1>MOVE AT THE SPEED<br /><span>OF SONIC.</span></h1>
-          <p className="hero-copy">Video when you need it. SoundCloud music when you feel it.<br className="desktop-break" /> One workspace, tuned for the digital night.</p>
+          <div className="eyebrow"><span className="eyebrow-line" /> YOUR ALL-IN-ONE DOWNLOAD COMMAND DECK <span className="eyebrow-index">SYS // 001</span></div>
+          <h1>OWN YOUR<br /><span>MEDIA FLOW.</span></h1>
+          <p className="hero-copy">Meet SONIC — The Ultimate Manager. Video, music, browser-captured files, torrents and playback in one cyberpunk workspace.</p>
           {isAndroidApp && <div className="home-console">
             <div className="home-console-orbit" aria-hidden="true"><span /><span /><b>SONIC</b></div>
-            <div className="home-console-copy"><span className="panel-kicker">LOCAL MEDIA STATION / READY</span><strong>Your next download starts here.</strong><small>{queue.filter(item => item.status === 'queued').length} in queue <i>·</i> {history.length} recent downloads</small></div>
-            <button type="button" className="neon-button neon-button--primary" onClick={() => navigateTo('source')}>NEW DOWNLOAD <span aria-hidden="true">↗</span></button>
+            <div className="home-console-copy"><span className="panel-kicker">SONIC CORE / READY</span><strong>All your downloads, under control.</strong><small>{queue.filter(item => item.status === 'queued').length} in queue <i>·</i> {history.length} recent downloads</small></div>
+            <button type="button" className="neon-button neon-button--primary" onClick={() => navigateTo('source')}>OPEN DOWNLOAD DECK <span aria-hidden="true">↗</span></button>
           </div>}
+          <div className="home-support" aria-label="Support and project links">
+            <a href="https://github.com/KRISHBHADWAL/sonic-downloader" target="_blank" rel="noreferrer"><span className="support-icon" aria-hidden="true">⌘</span><span><strong>SONIC ON GITHUB</strong><small>Explore the code · star the project · share feedback</small></span><i aria-hidden="true">↗</i></a>
+            <a href="https://github.com/KRISHBHADWAL" target="_blank" rel="noreferrer"><span className="support-icon support-icon--pink" aria-hidden="true">✦</span><span><strong>SUPPORT THE CREATOR</strong><small>Follow my work and help SONIC reach more people</small></span><i aria-hidden="true">↗</i></a>
+          </div>
         </section>
 
         {isAndroidApp && activeSection !== 'home' && <div className="mobile-section-ribbon" key={activeSection}>
@@ -1238,7 +1242,7 @@ const Downloader = () => {
           <span className="ribbon-index">{({ source: '01', progress: '02', queue: '03', downloads: '04', manager: '05', settings: '06' })[activeSection]}</span>
         </div>}
 
-        <section className="download-panel" id="source" aria-label="Sonic Downloader">
+        <section className="download-panel" id="source" aria-label="SONIC download workspace">
           <div className="panel-header">
             <div><span className="panel-kicker">01 / SOURCE INPUT</span><h2>{isMusic ? 'Find your sound' : 'Start your download'}</h2></div>
             <span className="panel-chip"><span /> {isMusic ? 'SOUNDCLOUD MODE' : 'VIDEO MODE'}</span>
@@ -1862,8 +1866,8 @@ const Downloader = () => {
       </main>
 
       <footer className="page-footer">
-        <span>SONIC⚡DOWNLOADER</span>
-        <span>ONLY SAVE MEDIA YOU ARE AUTHORISED TO DOWNLOAD</span>
+        <span>SONIC / THE ULTIMATE MANAGER</span>
+        <span>YOUR DOWNLOADS. YOUR DEVICE. YOUR CONTROL.</span>
       </footer>
 
       {isAndroidApp && <nav className="mobile-bottom-nav" aria-label="App sections">
@@ -1892,4 +1896,3 @@ const Downloader = () => {
 };
 
 export default Downloader;
-

@@ -1854,3 +1854,245 @@
 .managed-torrent-input:focus-visible { outline: 2px solid #73e4ca; outline-offset: 2px; }
 .managed-torrent-list { margin: 12px 0 24px; }
 
+/* SONIC: The Ultimate Manager — cyberpunk command-deck design system. */
+:root {
+  color-scheme: dark;
+  --sonic-cyan: #62f4ff;
+  --sonic-violet: #9c7bff;
+  --sonic-pink: #ff59d6;
+  --sonic-night: #070812;
+  --sonic-panel: #0c1020;
+}
+.sonic-app {
+  --cyan: var(--sonic-cyan);
+  --cyan-bright: #b6fbff;
+  --violet: var(--sonic-violet);
+  --pink: var(--sonic-pink);
+  --mobile-edge: clamp(18px, 4vw, 42px);
+  background-color: var(--sonic-night);
+  padding-inline: max(env(safe-area-inset-left), var(--mobile-edge)) max(env(safe-area-inset-right), var(--mobile-edge));
+}
+.topbar {
+  min-height: 64px;
+  border-bottom-color: rgba(98,244,255,.2);
+  background: linear-gradient(180deg,rgba(7,8,18,.96),rgba(7,8,18,.82));
+}
+.brand { gap: 12px; min-width: 0; }
+.brand-mark {
+  position: relative;
+  flex: 0 0 44px;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px 4px 12px 4px;
+  background: linear-gradient(145deg,rgba(98,244,255,.2),rgba(156,123,255,.1) 60%,rgba(255,89,214,.12));
+  transform: none;
+  overflow: hidden;
+}
+.brand-mark::after {
+  position: absolute;
+  content: "";
+  top: -50%;
+  bottom: -50%;
+  left: -38%;
+  width: 22%;
+  background: linear-gradient(90deg,transparent,rgba(255,255,255,.4),transparent);
+  transform: skewX(-22deg);
+  animation: brand-scan 5.2s ease-in-out infinite;
+}
+.brand-mark svg { width: 29px; height: 29px; overflow: visible; }
+.brand-mark svg path { fill: none; stroke: #b6fbff; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.brand-mark svg .brand-mark-bolt { fill: #ffe66d; stroke: #ffe66d; stroke-width: .8; }
+.brand-copy { gap: 4px; }
+.brand-copy strong { color: #f2fbff; font-size: 15px; letter-spacing: .22em; }
+.brand-copy small { color: #7d91b1; font-size: 8px; letter-spacing: .17em; }
+.system-status { color: #98a9c5; }
+.system-status .status-dot { background: var(--sonic-cyan); box-shadow: 0 0 13px var(--sonic-cyan); }
+.hero { position: relative; }
+.hero .eyebrow { color: #8d7cff; }
+.hero h1 {
+  max-width: 900px;
+  margin-block: 24px 18px;
+  font-size: clamp(44px, 8.2vw, 94px);
+  line-height: .96;
+  letter-spacing: -.075em;
+  text-wrap: balance;
+}
+.hero h1 span {
+  background-image: linear-gradient(96deg,#62f4ff 0%,#a28cff 48%,#ff59d6 100%);
+  filter: drop-shadow(0 0 24px rgba(156,123,255,.2));
+}
+.hero-copy { max-width: 690px; font-size: clamp(14px, 1.65vw, 18px); }
+.download-panel,
+.workspace-panel {
+  border: 1px solid rgba(98,244,255,.24);
+  border-radius: 19px 7px 19px 7px;
+  background:
+    linear-gradient(145deg,rgba(13,18,36,.97),rgba(8,10,23,.98)) padding-box,
+    linear-gradient(125deg,rgba(98,244,255,.6),rgba(156,123,255,.25) 48%,rgba(255,89,214,.34)) border-box;
+  box-shadow: 0 26px 78px rgba(0,0,0,.38), inset 0 1px rgba(255,255,255,.035);
+}
+.download-panel::before,
+.workspace-panel::before {
+  position: absolute;
+  top: 0;
+  left: clamp(20px,4vw,38px);
+  width: clamp(54px,12vw,126px);
+  height: 2px;
+  content: "";
+  background: linear-gradient(90deg,var(--sonic-cyan),var(--sonic-violet),transparent);
+  box-shadow: 0 0 14px rgba(98,244,255,.55);
+}
+.download-panel,
+.workspace-panel { position: relative; }
+.panel-kicker { color: #8093b3; }
+.panel-chip { border-color: rgba(98,244,255,.26); color: #a4eff4; }
+.neon-button { min-height: 48px; border-radius: 8px 3px 8px 3px; }
+.text-button { color: #9bdff0; }
+.text-button:hover { color: #fff; text-shadow: 0 0 14px rgba(98,244,255,.5); }
+.home-support {
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  gap: 12px;
+  margin-top: 14px;
+}
+.home-support a {
+  display: grid;
+  grid-template-columns: 38px minmax(0,1fr) 16px;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  min-height: 74px;
+  padding: 13px 15px;
+  border: 1px solid rgba(127,149,190,.2);
+  border-radius: 12px 4px 12px 4px;
+  background: linear-gradient(115deg,rgba(13,19,38,.85),rgba(14,11,30,.76));
+  color: #e7f2ff;
+  text-decoration: none;
+  transition: transform .18s ease,border-color .18s ease,box-shadow .18s ease,background-color .18s ease;
+}
+.support-icon { display: grid; width: 36px; height: 36px; place-items: center; border: 1px solid rgba(98,244,255,.4); border-radius: 9px 3px 9px 3px; color: var(--sonic-cyan); font: 800 18px/1 system-ui,sans-serif; box-shadow: inset 0 0 14px rgba(98,244,255,.08); }
+.support-icon--pink { border-color: rgba(255,89,214,.4); color: #ff8be5; box-shadow: inset 0 0 14px rgba(255,89,214,.08); }
+.home-support a > span:nth-child(2) { display: grid; gap: 5px; min-width: 0; }
+.home-support strong { color: #d9eaff; font: 800 9px/1.3 "SFMono-Regular",Consolas,monospace; letter-spacing: .12em; }
+.home-support small { color: #8292ab; font-size: 10px; line-height: 1.4; }
+.home-support a > i { color: var(--sonic-cyan); font-style: normal; }
+.home-support a:hover,.home-support a:focus-visible { transform: translateY(-2px); border-color: rgba(98,244,255,.48); outline: none; box-shadow: 0 12px 30px rgba(0,0,0,.24),0 0 22px rgba(98,244,255,.1); }
+.page-footer { color: #74839f; }
+
+.sonic-app--android {
+  --mobile-edge: clamp(14px, 4vw, 38px);
+  min-height: 100svh;
+  min-height: 100dvh;
+  padding-top: calc(env(safe-area-inset-top) + clamp(8px,2vh,20px));
+  padding-bottom: calc(112px + env(safe-area-inset-bottom));
+  background-image:
+    radial-gradient(ellipse at 12% 9%,rgba(19,207,255,.1),transparent 30%),
+    radial-gradient(ellipse at 90% 36%,rgba(182,67,255,.085),transparent 34%),
+    radial-gradient(ellipse at 48% 98%,rgba(255,60,185,.07),transparent 30%);
+}
+.sonic-app--android::before { inset: -10%; z-index: -2; opacity: .8; background: radial-gradient(ellipse at 16% 17%,rgba(0,205,255,.16),transparent 28%),radial-gradient(ellipse at 84% 27%,rgba(139,92,246,.14),transparent 30%),radial-gradient(ellipse at 51% 84%,rgba(255,57,195,.09),transparent 32%); animation: aurora-breathe 12s ease-in-out infinite alternate; }
+.sonic-app--android::after {
+  display: block;
+  position: fixed;
+  inset: -28% -35% 20%;
+  z-index: -1;
+  pointer-events: none;
+  content: "";
+  opacity: .2;
+  background-image: linear-gradient(rgba(98,244,255,.14) 1px,transparent 1px),linear-gradient(90deg,rgba(98,244,255,.14) 1px,transparent 1px);
+  background-size: 42px 42px;
+  mask-image: linear-gradient(to bottom,transparent 0%,#000 29%,#000 66%,transparent 100%);
+  transform: perspective(760px) rotateX(58deg) scale(1.7);
+  transform-origin: center 18%;
+  animation: cyber-grid-drift 24s linear infinite;
+  will-change: transform;
+}
+.sonic-app--android .topbar {
+  top: env(safe-area-inset-top);
+  width: 100%;
+  min-height: 64px;
+  padding: 8px clamp(2px,1vw,12px) 12px;
+  border-bottom-color: rgba(98,244,255,.23);
+  background: linear-gradient(180deg,rgba(7,8,18,.98),rgba(7,8,18,.89));
+}
+.sonic-app--android .brand-mark { flex-basis: 42px; width: 42px; height: 42px; border-radius: 12px 4px 12px 4px; }
+.sonic-app--android .brand-copy strong { font-size: 14px; letter-spacing: .22em; }
+.sonic-app--android .brand-copy small { color: #93a2c0; font-size: 7px; letter-spacing: .13em; }
+.sonic-app--android .page-content { width: min(100%,1040px); min-height: calc(100dvh - 90px); padding-top: clamp(16px,3svh,32px); }
+.sonic-app--android .hero h1 { margin-top: clamp(23px,5svh,42px); font-size: clamp(40px,10.5vw,70px); line-height: .98; }
+.sonic-app--android .hero .eyebrow { max-width: 100%; align-items: flex-start; line-height: 1.5; font-size: clamp(8px,2vw,10px); }
+.sonic-app--android .eyebrow-index { margin-left: auto; padding-left: 8px; }
+.sonic-app--android .hero-copy { max-width: 42rem; font-size: clamp(14px,3.8vw,17px); line-height: 1.65; }
+.sonic-app--android .home-console { grid-template-columns: clamp(54px,17vw,78px) minmax(0,1fr); gap: clamp(10px,3vw,17px); margin-top: clamp(22px,5svh,38px); padding: clamp(13px,3.5vw,20px); border-radius: 16px 5px 16px 5px; }
+.sonic-app--android .home-console-orbit { width: clamp(54px,17vw,72px); height: clamp(54px,17vw,72px); }
+.sonic-app--android .home-console-copy strong { font-size: clamp(13px,3.4vw,16px); }
+.sonic-app--android .home-support { gap: clamp(8px,2.4vw,13px); }
+.sonic-app--android .home-support a { grid-template-columns: 32px minmax(0,1fr) 12px; gap: 9px; min-height: 72px; padding: 10px clamp(9px,2.6vw,15px); }
+.sonic-app--android .support-icon { width: 31px; height: 31px; font-size: 16px; }
+.sonic-app--android .home-support strong { font-size: clamp(7px,1.9vw,9px); letter-spacing: .08em; }
+.sonic-app--android .home-support small { font-size: clamp(8px,2.2vw,10px); }
+.sonic-app--android .download-panel,
+.sonic-app--android .workspace-panel { width: 100%; padding: clamp(17px,4.4vw,30px); border-radius: 17px 5px 17px 5px; }
+.sonic-app--android .workspace-heading { align-items: flex-start; gap: 10px; }
+.sonic-app--android .workspace-heading h2 { font-size: clamp(20px,5.6vw,27px); line-height: 1.12; }
+.sonic-app--android .workspace-note { max-width: 68ch; line-height: 1.65; }
+.sonic-app--android .mobile-section-ribbon { border-radius: 12px 4px 12px 4px; background: linear-gradient(105deg,rgba(10,24,42,.94),rgba(24,12,39,.84)); }
+.sonic-app--android .mobile-bottom-nav {
+  right: max(8px,calc(env(safe-area-inset-right) + 8px));
+  bottom: calc(max(8px,var(--mobile-edge) * .55) + env(safe-area-inset-bottom));
+  left: max(8px,calc(env(safe-area-inset-left) + 8px));
+  width: min(920px,calc(100vw - 2 * max(8px,var(--mobile-edge)) - env(safe-area-inset-left) - env(safe-area-inset-right)));
+  min-height: 62px;
+  grid-template-columns: repeat(7,minmax(0,1fr));
+  gap: clamp(0px,.5vw,4px);
+  padding: 5px;
+  border-color: rgba(98,244,255,.22);
+  border-radius: 15px 5px 15px 5px;
+  background: rgba(7,10,22,.96);
+  box-shadow: 0 10px 38px rgba(0,0,0,.5),0 0 23px rgba(98,244,255,.07),inset 0 1px rgba(255,255,255,.045);
+  backdrop-filter: blur(18px);
+}
+.sonic-app--android .mobile-bottom-nav__item { min-height: 50px; border-radius: 10px 3px 10px 3px; }
+.sonic-app--android .mobile-bottom-nav__icon { font-size: clamp(15px,4.6vw,19px); }
+.sonic-app--android .mobile-bottom-nav__label { font-size: clamp(6px,1.9vw,8px); }
+.sonic-app--android .mobile-bottom-nav__item.is-active { color: #a9fbff; background: linear-gradient(145deg,rgba(98,244,255,.16),rgba(156,123,255,.1) 65%,rgba(255,89,214,.08)); }
+.sonic-app--android .mobile-bottom-nav__item.is-active::before { background: linear-gradient(90deg,var(--sonic-cyan),var(--sonic-violet),var(--sonic-pink)); box-shadow: 0 0 12px rgba(98,244,255,.8); }
+.sonic-app--android .menu-drawer { border-color: rgba(98,244,255,.34); border-radius: 15px 5px 15px 5px; background: rgba(7,10,22,.98); box-shadow: 0 20px 70px rgba(0,0,0,.62),0 0 35px rgba(98,244,255,.13); }
+.sonic-app--android .menu-drawer > button[aria-current="page"] { border-color: rgba(98,244,255,.36); box-shadow: inset 3px 0 var(--sonic-cyan),0 0 18px rgba(98,244,255,.08); }
+.sonic-app--android .sonic-app--view-home .hero,
+.sonic-app--android.sonic-app--view-home .hero,
+.sonic-app--android.sonic-app--view-source #source,
+.sonic-app--android.sonic-app--view-queue #queue,
+.sonic-app--android.sonic-app--view-downloads #downloads,
+.sonic-app--android.sonic-app--view-manager #manager,
+.sonic-app--android.sonic-app--view-settings #settings { animation: cyber-panel-enter .34s cubic-bezier(.16,.76,.26,1) both; }
+.sonic-app--android .page-footer { display: flex; flex-wrap: wrap; gap: 8px 18px; padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
+
+@media (max-width: 480px) {
+  .sonic-app--android .home-support { grid-template-columns: 1fr; }
+  .sonic-app--android .home-support a { min-height: 66px; }
+  .sonic-app--android .system-status { display: none; }
+  .sonic-app--android .hero .eyebrow-index { display: none; }
+  .sonic-app--android .workspace-heading { flex-wrap: wrap; }
+  .sonic-app--android .workspace-heading .panel-chip { margin-left: auto; }
+}
+@media (max-width: 360px) {
+  .sonic-app--android { --mobile-edge: 12px; }
+  .sonic-app--android .brand-copy small { font-size: 6px; }
+  .sonic-app--android .mobile-bottom-nav { gap: 0; padding: 4px; }
+  .sonic-app--android .mobile-bottom-nav__label { font-size: 6px; }
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  .sonic-app--android { padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
+  .sonic-app--android .hero h1 { margin-block: 14px 10px; font-size: clamp(36px,8vw,54px); }
+  .sonic-app--android .home-console { margin-top: 14px; }
+  .sonic-app--android .mobile-bottom-nav { min-height: 52px; }
+  .sonic-app--android .mobile-bottom-nav__item { min-height: 42px; }
+}
+@keyframes brand-scan { 0%,64% { transform: translateX(0) skewX(-22deg); opacity: 0; } 72% { opacity: .85; } 100% { transform: translateX(720%) skewX(-22deg); opacity: 0; } }
+@keyframes cyber-grid-drift { from { transform: perspective(760px) rotateX(58deg) scale(1.7) translateY(0); } to { transform: perspective(760px) rotateX(58deg) scale(1.7) translateY(42px); } }
+@keyframes cyber-panel-enter { from { opacity: 0; transform: translate3d(0,8px,0) scale(.995); } to { opacity: 1; transform: translate3d(0,0,0) scale(1); } }
+@media (prefers-reduced-motion: reduce) {
+  .brand-mark::after,.sonic-app--android::before,.sonic-app--android::after { animation: none !important; }
+  .home-support a { transition: none !important; }
+}

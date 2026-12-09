@@ -38,7 +38,7 @@ test('trusts only the local app custom scheme and host', () => {
 });
 
 test('resolves renderer assets only within the packaged application directory', () => {
-  const root = path.resolve('/Applications/Sonic Downloader/resources/app.asar/dist');
+  const root = path.resolve('/Applications/SONIC The Ultimate Manager/resources/app.asar/dist');
   assert.equal(resolveRendererAssetPath(root, '/index.html'), path.join(root, 'index.html'));
   assert.equal(resolveRendererAssetPath(root, '/assets/app.js'), path.join(root, 'assets', 'app.js'));
   assert.equal(resolveRendererAssetPath(root, '/../secret.txt'), null);

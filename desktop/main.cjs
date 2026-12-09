@@ -164,7 +164,7 @@ async function startBackend() {
     ? path.join(process.resourcesPath, 'backend', 'server.js')
     : path.join(__dirname, '..', 'backend', 'server.js');
   if (!fs.existsSync(backendPath)) {
-    throw new Error('The Sonic Downloader backend could not be found at ' + backendPath);
+    throw new Error('The SONIC manager backend could not be found at ' + backendPath);
   }
 
   backendModule = require(backendPath);
@@ -439,7 +439,7 @@ function registerIpcHandlers() {
     if (!Notification.isSupported()) return false;
     const title = payload && typeof payload.title === 'string'
       ? payload.title.slice(0, 80)
-      : 'Sonic Downloader';
+      : 'SONIC — The Ultimate Manager';
     const body = payload && typeof payload.body === 'string'
       ? payload.body.slice(0, 240)
       : '';
@@ -461,7 +461,7 @@ function openSafeExternalUrl(value) {
 function installApplicationMenu() {
   const template = [
     {
-      label: 'Sonic Downloader',
+      label: 'SONIC — The Ultimate Manager',
       submenu: [
         { role: 'about' },
         { type: 'separator' },
@@ -487,7 +487,7 @@ async function createMainWindow() {
     minWidth: 760,
     minHeight: 640,
     show: false,
-    title: 'Sonic Downloader',
+    title: 'SONIC — The Ultimate Manager',
     backgroundColor: '#080d19',
     webPreferences: {
       preload: path.join(electronApp.getAppPath(), 'desktop', 'preload.cjs'),
@@ -550,7 +550,7 @@ async function startApplication() {
 
     await createMainWindow();
   } catch (error) {
-    dialog.showErrorBox('Sonic Downloader could not start', error.message || 'An unexpected startup error occurred.');
+    dialog.showErrorBox('SONIC — The Ultimate Manager could not start', error.message || 'An unexpected startup error occurred.');
     electronApp.quit();
   }
 }

@@ -1,8 +1,8 @@
 {
   "id": "./",
   "short_name": "SONIC",
-  "name": "SONIC Downloader",
-  "description": "A local-first video and SoundCloud downloader.",
+  "name": "SONIC — The Ultimate Manager",
+  "description": "Your cyberpunk command deck for video, music, browser and torrent downloads.",
   "icons": [
     {
       "src": "sonic-pwa-icon.svg",

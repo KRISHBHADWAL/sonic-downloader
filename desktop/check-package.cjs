@@ -11,7 +11,7 @@ const platformDirectory = process.platform === 'darwin'
     : process.platform + '-unpacked';
 const appDirectory = path.join(root, 'release', platformDirectory);
 const resourcesDirectory = process.platform === 'darwin'
-  ? path.join(appDirectory, 'Sonic Downloader.app', 'Contents', 'Resources')
+  ? path.join(appDirectory, 'SONIC The Ultimate Manager.app', 'Contents', 'Resources')
   : path.join(appDirectory, 'resources');
 
 const requiredFiles = [
@@ -34,8 +34,8 @@ for (const relative of requiredFiles) {
 const executablePath = process.platform === 'linux'
   ? path.join(appDirectory, 'sonic-downloader')
   : process.platform === 'win32'
-    ? path.join(appDirectory, 'Sonic Downloader.exe')
-    : path.join(appDirectory, 'Sonic Downloader.app', 'Contents', 'MacOS', 'Sonic Downloader');
+    ? path.join(appDirectory, 'SONIC The Ultimate Manager.exe')
+    : path.join(appDirectory, 'SONIC The Ultimate Manager.app', 'Contents', 'MacOS', 'SONIC The Ultimate Manager');
 
 if (!fs.existsSync(executablePath)) {
   fail('Packaged desktop executable is missing: ' + path.relative(root, executablePath));
