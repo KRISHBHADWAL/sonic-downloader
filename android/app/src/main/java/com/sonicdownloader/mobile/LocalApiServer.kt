@@ -257,8 +257,11 @@ class LocalApiServer(context: Context) : NanoHTTPD("127.0.0.1", PORT) {
             .map { it.trim() }
             .lastOrNull { it.isNotBlank() && !it.startsWith("WARNING:") && !it.startsWith("[debug]") }
             ?.take(300)
-        return if (music) "SoundCloud did not provide an original downloadable file for this track. The uploader must enable downloads." 
-            else detail ?: "The media download failed. Check that the link is public and supported."
+        if (music) return "SoundCloud did not provide an original downloadable file for this track. The uploader must enable downloads."
+        if (detail?.contains("403", ignoreCase = true) == true) {
+            return "The platform denied this media request (HTTP 403). Refresh the link, try another quality, or update the on-device media engine in Settings before retrying."
+        }
+        return detail ?: "The media download failed. Check that the link is public and supported."
     }
 
     private fun validateVideo(value: String): String {

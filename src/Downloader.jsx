@@ -184,6 +184,7 @@ const Downloader = () => {
   const isDesktop = typeof window !== 'undefined' && Boolean(window.sonicDesktop && window.sonicDesktop.isDesktop);
   const [installPrompt, setInstallPrompt] = useState(null);
   const [pwaInstallHint, setPwaInstallHint] = useState('');
+  const [menuOpen, setMenuOpen] = useState(false);
   const isAppleMobile = typeof navigator !== 'undefined' &&
     (/iPhone|iPad|iPod/.test(navigator.userAgent) ||
       (navigator.userAgent.includes('Macintosh') && navigator.maxTouchPoints > 1));
@@ -221,6 +222,15 @@ const Downloader = () => {
     };
   }, [isDesktop]);
 
+  useEffect(() => {
+    if (!menuOpen) return undefined;
+    const closeOnEscape = event => {
+      if (event.key === 'Escape') setMenuOpen(false);
+    };
+    window.addEventListener('keydown', closeOnEscape);
+    return () => window.removeEventListener('keydown', closeOnEscape);
+  }, [menuOpen]);
+
   async function installPwa() {
     if (!installPrompt) {
       setPwaInstallHint('In Safari, tap Share, then choose Add to Home Screen.');
@@ -246,6 +256,7 @@ const Downloader = () => {
   const [downloadStage, setDownloadStage] = useState('');
   const [showProgress, setShowProgress] = useState(false);
   const [downloadComplete, setDownloadComplete] = useState(false);
+  const [downloadFailed, setDownloadFailed] = useState(false);
   const [queueInput, setQueueInput] = useState('');
   const [queue, setQueue] = useState(() => {
     const stored = readStorage(STORAGE_KEYS.queue, []);
@@ -402,6 +413,7 @@ const Downloader = () => {
     setMessage('');
     setShowProgress(false);
     setDownloadComplete(false);
+    setDownloadFailed(false);
     setDownloadProgress(0);
     setDownloadStage('');
   };
@@ -780,6 +792,7 @@ const Downloader = () => {
     setDownloadProgress(0);
     setShowProgress(false);
     setDownloadComplete(false);
+    setDownloadFailed(false);
     setMessage('');
 
     try {
@@ -860,6 +873,7 @@ const Downloader = () => {
     setLoadingDownload(true);
     setShowProgress(true);
     setDownloadComplete(false);
+    setDownloadFailed(false);
     setDownloadProgress(0);
     setDownloadStage(mode === 'music' ? 'Checking original download permission' : 'Connecting to platform');
     setVariant('info');
@@ -945,17 +959,45 @@ const Downloader = () => {
       if (!componentMountedRef.current || controller.signal.aborted) return;
       if (error && error.code === 'DOWNLOAD_CANCELLED') {
         setVariant('info');
+        setDownloadProgress(0);
+        setDownloadFailed(false);
         setDownloadStage('Save cancelled');
         setMessage('Save cancelled. No file was saved.');
       } else {
         setVariant('danger');
-        setDownloadStage('Download preparation failed');
+        setDownloadProgress(0);
+        setDownloadComplete(false);
+        setDownloadFailed(true);
+        setDownloadStage('Download failed · ready to retry');
         setMessage(await errorMessage(error));
       }
     } finally {
       if (directDownloadControllerRef.current === controller) directDownloadControllerRef.current = null;
       if (componentMountedRef.current) setLoadingDownload(false);
     }
+  };
+
+  const navigateTo = (target, fallback = target) => {
+    setMenuOpen(false);
+    if (target === 'settings') {
+      const settings = document.getElementById('settings');
+      if (settings) settings.open = true;
+    }
+    requestAnimationFrame(() => {
+      const element = document.getElementById(target) || document.getElementById(fallback);
+      const reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      element?.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'start' });
+    });
+  };
+
+  const resetDownloadProgress = () => {
+    setShowProgress(false);
+    setDownloadProgress(0);
+    setDownloadStage('');
+    setDownloadComplete(false);
+    setDownloadFailed(false);
+    setMessage('');
+    setVariant('info');
   };
 
   const isMusic = mode === 'music';
@@ -980,19 +1022,39 @@ const Downloader = () => {
             </button>
           )}
           <div className="system-status"><span className="status-dot" /> LOCAL NODE <span className="status-divider">/</span> ONLINE</div>
+          <button
+            className={'menu-toggle' + (menuOpen ? ' menu-toggle--open' : '')}
+            type="button"
+            aria-label={menuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+            aria-expanded={menuOpen}
+            aria-controls="sonic-navigation"
+            onClick={() => setMenuOpen(open => !open)}
+          >
+            <span /><span /><span />
+          </button>
         </div>
+        {menuOpen && <button className="menu-backdrop" type="button" aria-label="Close navigation menu" onClick={() => setMenuOpen(false)} />}
+        <nav id="sonic-navigation" className={'menu-drawer' + (menuOpen ? ' menu-drawer--open' : '')} aria-label="Main navigation" aria-hidden={!menuOpen}>
+          <span className="menu-eyebrow">JUMP TO</span>
+          <button type="button" onClick={() => navigateTo('home')}>01 <span>HOME</span></button>
+          <button type="button" onClick={() => navigateTo('source')}>02 <span>DOWNLOAD</span></button>
+          <button type="button" onClick={() => navigateTo('progress', 'source')}>03 <span>PROGRESS</span></button>
+          <button type="button" onClick={() => navigateTo('queue')}>04 <span>QUEUE</span></button>
+          <button type="button" onClick={() => navigateTo('downloads')}>05 <span>LIBRARY</span></button>
+          <button type="button" onClick={() => navigateTo('settings')}>06 <span>SETTINGS</span></button>
+        </nav>
       </header>
 
       {pwaInstallHint && <p className="pwa-install-hint" role="status">{pwaInstallHint}</p>}
 
       <main className="page-content">
-        <section className="hero">
+        <section className="hero" id="home">
           <div className="eyebrow"><span className="eyebrow-line" /> ONE TOOL. TWO MODES. <span className="eyebrow-index">SYS // 001</span></div>
           <h1>MOVE AT THE SPEED<br /><span>OF SONIC.</span></h1>
           <p className="hero-copy">Video when you need it. SoundCloud music when you feel it.<br className="desktop-break" /> One workspace, tuned for the digital night.</p>
         </section>
 
-        <section className="download-panel" aria-label="Sonic Downloader">
+        <section className="download-panel" id="source" aria-label="Sonic Downloader">
           <div className="panel-header">
             <div><span className="panel-kicker">01 / SOURCE INPUT</span><h2>{isMusic ? 'Find your sound' : 'Start your download'}</h2></div>
             <span className="panel-chip"><span /> {isMusic ? 'SOUNDCLOUD MODE' : 'VIDEO MODE'}</span>
@@ -1212,9 +1274,9 @@ const Downloader = () => {
           )}
 
           {showProgress && (
-            <section className={'progress-panel' + (downloadComplete ? ' progress-panel--complete' : '')} aria-label="Download progress">
+            <section id="progress" className={'progress-panel' + (downloadComplete ? ' progress-panel--complete' : '') + (downloadFailed ? ' progress-panel--failed' : '')} aria-label="Download progress">
               <div className="progress-topline">
-                <div><span className="panel-kicker">03 / DOWNLOAD PIPELINE</span><h3>{loadingDownload ? (isMusic ? 'Preparing your track' : 'Preparing your media') : downloadComplete ? 'Ready to roll' : 'Download status'}</h3></div>
+                <div><span className="panel-kicker">03 / DOWNLOAD PIPELINE</span><h3>{loadingDownload ? (isMusic ? 'Preparing your track' : 'Preparing your media') : downloadComplete ? 'Ready to roll' : downloadFailed ? 'Download needs attention' : 'Download status'}</h3></div>
                 <strong className="progress-value">{downloadProgress}<span>%</span></strong>
               </div>
               <div
@@ -1231,14 +1293,19 @@ const Downloader = () => {
               <div className="progress-caption">
                 <span className="progress-pulse" />
                 <span>{downloadStage || 'Waiting for media engine'}</span>
-                <span className="progress-live">{loadingDownload ? 'LIVE' : downloadComplete ? 'COMPLETE' : 'IDLE'}</span>
+                <span className="progress-live">{loadingDownload ? 'LIVE' : downloadComplete ? 'COMPLETE' : downloadFailed ? 'RETRY READY' : 'IDLE'}</span>
               </div>
+              {(downloadFailed || downloadComplete) && <div className="progress-actions">
+                {downloadFailed && <button className="text-button" type="button" onClick={() => startDownload({ preventDefault() {} })}>RETRY DOWNLOAD</button>}
+                {downloadFailed && !isMusic && <button className="text-button" type="button" onClick={() => fetchMediaInfo({ preventDefault() {} })}>REFRESH LINK DATA</button>}
+                <button className="text-button" type="button" onClick={resetDownloadProgress}>RESET PROGRESS</button>
+              </div>}
       <p className="progress-footnote">{isAndroidApp ? 'Live on-device yt-dlp progress. Files are saved to Downloads/Sonic.' : 'Live yt-dlp preparation progress. Your browser manages the final file transfer.'}</p>
             </section>
           )}
         </section>
 
-        <section className="workspace-panel" aria-label="Download queue">
+        <section className="workspace-panel" id="queue" aria-label="Download queue">
           <div className="workspace-heading">
             <div><span className="panel-kicker">04 / DOWNLOAD WORKSPACE</span><h2>Queue manager</h2></div>
             <span className="panel-chip">{queue.filter(item => item.status === 'queued').length} WAITING</span>
@@ -1307,7 +1374,7 @@ const Downloader = () => {
               : 'Queue jobs run one at a time. In the desktop app, each item opens a native save dialog and successful saves appear in the local file library. In the web app, the browser download manager controls the save location.'}</p>
         </section>
 
-        <section className="workspace-panel" aria-label="Download history">
+        <section className="workspace-panel" id="downloads" aria-label="Download history">
           <div className="workspace-heading">
             <div><span className="panel-kicker">05 / DOWNLOAD HISTORY</span><h2>{isAndroidApp ? 'Recent downloads' : 'Recent download hand-offs'}</h2></div>
             <span className="panel-chip">{history.length} SAVED</span>
@@ -1405,7 +1472,7 @@ const Downloader = () => {
           )}
         </section>
 
-        <details className="workspace-panel settings-panel">
+        <details className="workspace-panel settings-panel" id="settings">
             <summary>{isAndroidApp ? 'DOWNLOAD SETTINGS' : 'SETTINGS & DESKTOP OPTIONS'}</summary>
           <div className="settings-grid">
             {!isAndroidApp && <label htmlFor="mobile-api-token">PHONE API PAIRING CODE</label>}
