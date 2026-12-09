@@ -1,0 +1,113 @@
+name: SONIC daily security monitor
+
+on:
+  schedule:
+    - cron: "23 9 * * *"
+      timezone: Europe/Dublin
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: read
+  security-events: read
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    outputs:
+      npm_summary: ${{ steps.audit.outputs.summary }}
+      gradle_status: ${{ steps.gradle-graph.outcome }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: android/standalone-app
+          path: mobile
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - name: Audit npm lockfiles
+        id: audit
+        shell: bash
+        run: |
+          set +e
+          (cd mobile && npm audit --json) > "$RUNNER_TEMP/sonic-root-audit.json" 2>/dev/null
+          (cd mobile/backend && npm audit --json) > "$RUNNER_TEMP/sonic-backend-audit.json" 2>/dev/null
+          node <<'NODE'
+          const fs = require('node:fs');
+          const parse = path => {
+            try { return JSON.parse(fs.readFileSync(path, 'utf8')).metadata?.vulnerabilities || null; }
+            catch { return null; }
+          };
+          const format = (label, counts) => counts
+            ? `${label}: ${counts.critical || 0} critical, ${counts.high || 0} high, ${counts.moderate || 0} moderate, ${counts.low || 0} low`
+            : `${label}: audit unavailable`;
+          const summary = `${format('App npm', parse(`${process.env.RUNNER_TEMP}/sonic-root-audit.json`))}; ${format('Backend npm', parse(`${process.env.RUNNER_TEMP}/sonic-backend-audit.json`))}`;
+          fs.appendFileSync(process.env.GITHUB_OUTPUT, `summary=${summary}\n`);
+          NODE
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: android-actions/setup-android@v4
+      - name: Install Android SDK 36
+        run: sdkmanager "platforms;android-36" "build-tools;36.0.0" "platform-tools"
+      - name: Submit Android Gradle dependency graph
+        id: gradle-graph
+        uses: gradle/actions/dependency-submission@v6
+        with:
+          build-root-directory: mobile/android
+          dependency-graph: generate-and-submit
+
+  notify:
+    if: always()
+    needs: scan
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+      pull-requests: read
+      security-events: read
+    steps:
+      - uses: actions/github-script@v9
+        env:
+          NPM_SUMMARY: ${{ needs.scan.outputs.npm_summary }}
+          GRADLE_STATUS: ${{ needs.scan.outputs.gradle_status }}
+          SCAN_RESULT: ${{ needs.scan.result }}
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            let alerts = null;
+            try {
+              alerts = await github.paginate(github.rest.dependabot.listAlertsForRepo, {
+                owner, repo, state: 'open', per_page: 100,
+              });
+            } catch (error) {
+              core.warning(`Could not read Dependabot alerts: ${error.message}`);
+            }
+            const counts = { critical: 0, high: 0, moderate: 0, low: 0 };
+            for (const alert of alerts || []) {
+              const severity = alert.security_advisory?.severity;
+              if (severity in counts) counts[severity] += 1;
+            }
+            const alertSummary = alerts
+              ? `Open Dependabot alerts: ${alerts.length} (${counts.critical} critical, ${counts.high} high, ${counts.moderate} moderate, ${counts.low} low).`
+              : 'Dependabot alert totals could not be read.';
+            const result = process.env.SCAN_RESULT || 'unknown';
+            const gradle = process.env.GRADLE_STATUS || 'not completed';
+            const body = [
+              '@KRISHBHADWAL',
+              `**Daily SONIC security check — ${new Date().toLocaleDateString('en-IE', { timeZone: 'Europe/Dublin' })}**`,
+              '',
+              `- Scan workflow: ${result}.`,
+              `- ${process.env.NPM_SUMMARY || 'npm audit summary unavailable.'}`,
+              `- Android Gradle dependency graph submission: ${gradle}.`,
+              `- ${alertSummary}`,
+              '',
+              `[Open Dependabot alerts](https://github.com/${owner}/${repo}/security/dependabot) · [View workflow runs](https://github.com/${owner}/${repo}/actions/workflows/sonic-security-monitor.yml)`,
+            ].join('\n');
+            await github.rest.issues.createComment({ owner, repo, issue_number: 38, body });
