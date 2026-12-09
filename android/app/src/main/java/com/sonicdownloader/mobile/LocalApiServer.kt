@@ -1,4 +1,4 @@
-package com.sonicdownloader.mobile
+﻿package com.sonicdownloader.mobile
 
 import android.content.Context
 import com.yausername.youtubedl_android.YoutubeDL
@@ -12,6 +12,7 @@ import java.io.FileInputStream
 import java.io.IOException
 import java.io.PipedInputStream
 import java.io.PipedOutputStream
+import java.net.HttpURLConnection
 import java.net.URI
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -89,7 +90,7 @@ class LocalApiServer(context: Context) : NanoHTTPD("127.0.0.1", PORT) {
     }
 
     private fun musicInfo(body: JSONObject): Response {
-        val url = validateSoundCloudTrack(body.optString("url"))
+        val url = validateSoundCloudTrack(resolveSoundCloudShortLink(body.optString("url")))
         val info = extractInfo(url)
         if (info.optString("_type") == "playlist" || info.has("entries")) {
             throw IllegalArgumentException("SoundCloud playlists are not supported. Paste an individual track URL.")
@@ -116,7 +117,8 @@ class LocalApiServer(context: Context) : NanoHTTPD("127.0.0.1", PORT) {
 
     private fun playlistInfo(body: JSONObject): Response {
         val mode = body.optString("mode")
-        val url = validatePlaylist(mode, body.optString("url"))
+        val rawUrl = body.optString("url")
+        val url = validatePlaylist(mode, if (mode == "music") resolveSoundCloudShortLink(rawUrl) else rawUrl)
         val request = YoutubeDLRequest(url).apply {
             addOption("--flat-playlist"); addOption("--playlist-end", "200")
             addOption("--dump-single-json"); addOption("--skip-download"); addOption("--no-warnings")
@@ -177,7 +179,8 @@ class LocalApiServer(context: Context) : NanoHTTPD("127.0.0.1", PORT) {
     }
 
     private fun download(body: JSONObject, soundCloudOnly: Boolean): Response {
-        val url = if (soundCloudOnly) validateSoundCloudTrack(body.optString("url")) else validateVideo(body.optString("url"))
+        val rawUrl = body.optString("url")
+        val url = if (soundCloudOnly) validateSoundCloudTrack(resolveSoundCloudShortLink(rawUrl)) else validateVideo(rawUrl)
         val mediaType = body.optString("mediaType", "video").lowercase()
         val audioFormat = body.optString("audioFormat", "mp3").lowercase()
         val resolution = body.optString("resolution", "1080").toIntOrNull() ?: 1080
@@ -299,6 +302,39 @@ class LocalApiServer(context: Context) : NanoHTTPD("127.0.0.1", PORT) {
         return uri.toString()
     }
 
+    private fun resolveSoundCloudShortLink(value: String): String {
+        val uri = checkedUri(value)
+        if (uri.host.lowercase().trimEnd('.') != "on.soundcloud.com") return uri.toString()
+        val parts = uri.path.split('/').filter(String::isNotBlank)
+        require(uri.scheme == "https" && parts.size == 1 && parts[0].matches(Regex("[A-Za-z0-9_-]{6,128}"))) {
+            "Enter a valid SoundCloud share link."
+        }
+
+        val connection = uri.toURL().openConnection() as HttpURLConnection
+        val location = try {
+            connection.instanceFollowRedirects = false
+            connection.requestMethod = "HEAD"
+            connection.connectTimeout = 8000
+            connection.readTimeout = 8000
+            connection.setRequestProperty("User-Agent", "Mozilla/5.0 SONIC Downloader")
+            val status = connection.responseCode
+            require(status in 300..399) { "SoundCloud did not return a track link for this share URL." }
+            connection.getHeaderField("Location") ?: throw IllegalArgumentException("SoundCloud did not return a track link for this share URL.")
+        } catch (error: IllegalArgumentException) {
+            throw error
+        } catch (_: Exception) {
+            throw IllegalArgumentException("Could not open this SoundCloud share link. Check your connection or paste the full track URL.")
+        } finally {
+            connection.disconnect()
+        }
+
+        val destination = checkedUri(uri.resolve(location).toString())
+        require(destination.scheme == "https" && isSoundCloudTrack(destination.toString())) {
+            "This SoundCloud share link did not redirect to a supported SoundCloud page."
+        }
+        return destination.toString()
+    }
+
     private fun isSoundCloudTrack(value: String): Boolean = runCatching {
         URI(value).host.lowercase().trimEnd('.') in setOf("soundcloud.com", "www.soundcloud.com", "m.soundcloud.com")
     }.getOrDefault(false)
@@ -351,5 +387,4 @@ class LocalApiServer(context: Context) : NanoHTTPD("127.0.0.1", PORT) {
 
     companion object { const val PORT = 47631 }
 }
-
 
