@@ -1471,8 +1471,26 @@ const Downloader = () => {
                   {item.error && <small className="queue-error">{item.error}</small>}
                 </div>
                 <div className="queue-item-actions">
+                  {item.status === 'downloading' && <>
+                    <button
+                      type="button"
+                      className="text-button queue-control-button queue-control-button--pause"
+                      onClick={pauseQueue}
+                      disabled={queuePaused || !queueRunning}
+                      aria-label="Pause queue after this item"
+                      title="Finish this item, then pause the queue"
+                    ><span aria-hidden="true">Ⅱ</span> PAUSE</button>
+                    <button
+                      type="button"
+                      className="text-button queue-control-button queue-control-button--cancel"
+                      onClick={cancelActiveDownload}
+                      disabled={queueNativeSaveOpen}
+                      aria-label="Cancel current queue item"
+                      title={queueNativeSaveOpen ? 'Cancel from the native Save As dialog' : 'Cancel this item and continue with the queue'}
+                    ><span aria-hidden="true">×</span> CANCEL</button>
+                  </>}
                   {['failed', 'cancelled'].includes(item.status) && <button type="button" className="text-button" disabled={!desktopBackendReady} onClick={() => retryQueueItem(item.id)}>RETRY</button>}
-                  {item.status !== 'downloading' && <button type="button" className="text-button" onClick={() => removeQueueItem(item.id)}>REMOVE</button>}
+                  {item.status !== 'downloading' && <button type="button" className="text-button" onClick={() => removeQueueItem(item.id)}>{item.status === 'queued' ? 'CANCEL' : 'REMOVE'}</button>}
                 </div>
               </div>
             )) : <p className="workspace-empty">Your queue is empty. Add URLs above or import a playlist.</p>}

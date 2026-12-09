@@ -1510,7 +1510,14 @@
 .queue-item-main small,
 .history-item small { color: #788da6; font-size: 9px; overflow-wrap: anywhere; }
 .queue-error { color: #ff9baf !important; }
-.queue-item-actions { display: flex; flex: 0 0 auto; gap: 12px; }
+.queue-item-actions { display: flex; flex: 0 0 auto; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px; }
+.queue-control-button { min-height: 36px; border: 1px solid rgba(101, 242, 255, .24); border-radius: 999px; padding: 8px 11px; background: rgba(8, 17, 33, .72); transition: color 140ms ease, border-color 140ms ease, background-color 140ms ease, transform 140ms ease; }
+.queue-control-button span { display: inline-block; margin-right: 4px; font-size: 13px; }
+.queue-control-button--pause { color: #8ceefa; }
+.queue-control-button--cancel { color: #ff9baf; border-color: rgba(255, 117, 153, .24); }
+.queue-control-button:hover:not(:disabled) { transform: translateY(-1px); border-color: currentColor; background: rgba(101, 242, 255, .1); }
+.queue-control-button--cancel:hover:not(:disabled) { background: rgba(255, 117, 153, .1); }
+.queue-control-button:disabled { opacity: .48; cursor: not-allowed; }
 .queue-status {
   width: fit-content;
   border: 1px solid rgba(132, 160, 196, 0.22);
@@ -1593,7 +1600,7 @@
   .workspace-heading { align-items: flex-start; }
   .queue-item, .history-item { align-items: flex-start; }
   .queue-item { flex-direction: column; }
-  .queue-item-actions { align-self: flex-end; }
+  .queue-item-actions { align-self: stretch; }
   .history-item { flex-direction: column; }
   .settings-grid { grid-template-columns: 1fr; }
   .playlist-import-row { align-items: flex-start; flex-direction: column; }
