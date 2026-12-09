@@ -1157,7 +1157,7 @@ const Downloader = () => {
               <button className="text-button" type="button" onClick={pasteCurrentUrl} disabled={loadingDownload}>PASTE FROM CLIPBOARD</button>
               <span className="field-hint">{isMusic
                 ? 'SOUNDCLOUD INDIVIDUAL TRACKS · ORIGINAL DOWNLOADS ONLY'
-                : 'SUPPORTED SOURCES: YOUTUBE · INSTAGRAM · SNAPCHAT'}</span>
+                : 'SUPPORTED SOURCES: YOUTUBE · INSTAGRAM · SNAPCHAT · TIKTOK · X · PINTEREST'}</span>
             </div>
           </form>
           <div className="playlist-import-row">

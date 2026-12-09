@@ -43,7 +43,7 @@ const DOWNLOAD_RETENTION_MS = configuredRetentionHours === 0
     : DEFAULT_DOWNLOAD_RETENTION_HOURS * 60 * 60 * 1000;
 const DOWNLOAD_CLEANUP_INTERVAL_MS = 60 * 60 * 1000;
 const ALLOWED_HOSTS = (process.env.ALLOWED_VIDEO_HOSTS ||
-  'youtube.com,www.youtube.com,youtu.be,m.youtube.com,music.youtube.com,instagram.com,www.instagram.com,m.instagram.com,snapchat.com,www.snapchat.com,story.snapchat.com')
+  'youtube.com,www.youtube.com,youtu.be,m.youtube.com,music.youtube.com,instagram.com,www.instagram.com,m.instagram.com,snapchat.com,www.snapchat.com,story.snapchat.com,tiktok.com,www.tiktok.com,m.tiktok.com,vm.tiktok.com,vt.tiktok.com,x.com,www.x.com,mobile.x.com,twitter.com,www.twitter.com,mobile.twitter.com,t.co,pinterest.com,www.pinterest.com,m.pinterest.com,pin.it')
   .split(',').map(host => host.trim().toLowerCase()).filter(Boolean);
 const SOUNDCLOUD_HOSTS = new Set(['soundcloud.com', 'www.soundcloud.com', 'm.soundcloud.com']);
 const SOUNDCLOUD_SHORT_HOST = 'on.soundcloud.com';
@@ -108,7 +108,7 @@ function validateVideoUrl(value) {
 
   const hostname = parsed.hostname.toLowerCase().replace(/\.$/, '');
   if (!ALLOWED_HOSTS.includes(hostname)) {
-    return { error: 'Unsupported platform URL. Use YouTube, Instagram, or Snapchat.' };
+    return { error: 'Unsupported platform URL. Use YouTube, Instagram, Snapchat, TikTok, X/Twitter, or Pinterest.' };
   }
   return { url: parsed.toString() };
 }

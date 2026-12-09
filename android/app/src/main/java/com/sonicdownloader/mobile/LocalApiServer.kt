@@ -287,8 +287,15 @@ class LocalApiServer(context: Context) : NanoHTTPD("127.0.0.1", PORT) {
 
     private fun validateVideo(value: String): String {
         val uri = checkedUri(value)
-        val hosts = setOf("youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "youtu.be", "instagram.com", "www.instagram.com", "m.instagram.com", "snapchat.com", "www.snapchat.com", "story.snapchat.com")
-        if (uri.host.lowercase().trimEnd('.') !in hosts) throw IllegalArgumentException("Unsupported platform URL. Use YouTube, Instagram, or Snapchat.")
+        val hosts = setOf(
+            "youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "youtu.be",
+            "instagram.com", "www.instagram.com", "m.instagram.com",
+            "snapchat.com", "www.snapchat.com", "story.snapchat.com",
+            "tiktok.com", "www.tiktok.com", "m.tiktok.com", "vm.tiktok.com", "vt.tiktok.com",
+            "x.com", "www.x.com", "mobile.x.com", "twitter.com", "www.twitter.com", "mobile.twitter.com", "t.co",
+            "pinterest.com", "www.pinterest.com", "m.pinterest.com", "pin.it"
+        )
+        if (uri.host.lowercase().trimEnd('.') !in hosts) throw IllegalArgumentException("Unsupported platform URL. Use YouTube, Instagram, Snapchat, TikTok, X/Twitter, or Pinterest.")
         return uri.toString()
     }
 

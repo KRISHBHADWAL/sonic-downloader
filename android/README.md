@@ -12,7 +12,7 @@ SONIC Android packages the browser interface and a local media API inside one ap
 - Downloads saved to the phone's `Downloads/Sonic` folder. SoundCloud audio uses only the uploader-enabled original download; it never falls back to stream capture.
 - Android share-sheet link intake; Android 10 (API 29) or newer; arm64 phones and x86_64 emulators.
 
-The phone needs an internet connection to retrieve media. Private, login-protected, region-restricted, or otherwise unavailable sources can fail, and yt-dlp support can change when media sites change. YouTube, Instagram, Snapchat, and SoundCloud are accepted according to the browser app's URL rules.
+The phone needs an internet connection to retrieve media. Private, login-protected, region-restricted, or otherwise unavailable sources can fail, and yt-dlp support can change when media sites change. Public YouTube, Instagram, Snapchat, TikTok, X/Twitter, and Pinterest post URLs, plus SoundCloud track/set URLs, are accepted.
 
 If a YouTube stream returns HTTP 403 after format selection, the Android app retries once using YouTube's Android VR player client, which can avoid token-related stream denials for eligible videos. Some videos are not available through that client, so the retry is best-effort.
 
@@ -42,4 +42,3 @@ adb shell monkey -p com.sonicdownloader.mobile 1
 ## Licensing
 
 The bundled `youtubedl-android` and FFmpeg modules are distributed under GPL-3.0. Their source is available from [yausername/youtubedl-android](https://github.com/yausername/youtubedl-android), version 0.18.1. NanoHTTPD is distributed under BSD-3-Clause. This Android module is provided under GPL-3.0; see [LICENSE](LICENSE). Keep the corresponding source and notices available when distributing APKs.
-

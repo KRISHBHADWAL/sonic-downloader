@@ -50,7 +50,7 @@ The same React interface is available as a browser app and as a native Electron 
 
 | Mode | Sources | What you can do |
 |:--|:--|:--|
-| **VIDEO** | YouTube, Instagram, Snapchat | Analyse a link, inspect available video formats, choose resolution and FPS, and download the result. |
+| **VIDEO** | YouTube, Instagram, Snapchat, TikTok, X/Twitter, Pinterest | Analyse a public link, inspect available video formats, choose resolution and FPS, and download the result when the platform exposes the media. |
 | **MUSIC** | Individual SoundCloud tracks and SoundCloud set imports | View track metadata, check original-download availability, and save only original files enabled by the uploader. Set imports expand into individually checked tracks. |
 
 ### Shared features
@@ -261,7 +261,7 @@ The browser and desktop apps share the same interface. Start the mode you instal
 ### 1. Download a video
 
 1. Select **VIDEO**.
-2. Paste a supported YouTube, Instagram, or Snapchat video URL into **VIDEO SOURCE URL**. Use an individual video URL, not a playlist URL.
+2. Paste a supported YouTube, Instagram, Snapchat, TikTok, X/Twitter, or Pinterest URL into **VIDEO SOURCE URL**. Use an individual public post URL, not a playlist URL.
 3. Select **ANALYSE LINK** and wait for the video title and available formats to appear.
 4. Choose a **VIDEO QUALITY** and, when offered, a **FRAME RATE**. The available choices depend on the source.
 5. Select **DOWNLOAD VIDEO**. Sonic prepares the file and then hands it to your browser's download manager or opens the desktop **Save As** dialog.
