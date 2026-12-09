@@ -186,7 +186,9 @@ class LocalApiServer(context: Context) : NanoHTTPD("127.0.0.1", PORT) {
         val subtitles = body.optBoolean("includeSubtitles", false)
         val subtitleLanguage = body.optString("subtitleLanguage", "en")
         require(soundCloudOnly || mediaType in listOf("video", "audio")) { "Choose video or audio output." }
-        require(soundCloudOnly || resolution in listOf(480, 720, 1080, 1440, 2160)) { "Choose a supported video resolution." }
+        // YouTube sometimes exposes non-standard heights (for example 718p).
+        // The UI offers source-derived heights, so accept any practical cap.
+        require(soundCloudOnly || resolution in 144..4320) { "Choose a supported video resolution." }
         require(soundCloudOnly || fps == null || fps in listOf(30, 60, 120)) { "Choose a supported frame rate." }
         require(soundCloudOnly || container in listOf("auto", "mp4", "mkv", "webm")) { "Choose a supported video container." }
         require(soundCloudOnly || audioFormat in listOf("mp3", "m4a", "opus")) { "Choose a supported audio format." }
