@@ -2114,3 +2114,75 @@
   .brand-mark::after,.sonic-app--android::before,.sonic-app--android::after { animation: none !important; }
   .home-support a { transition: none !important; }
 }
+
+/* Small compositor-friendly brand details: transforms and opacity only. */
+.brand { position: relative; }
+.brand-wordmark { animation: brand-wordmark-breathe 5.2s ease-in-out infinite; }
+.brand-orbit {
+  position: absolute;
+  z-index: 1;
+  top: 50%;
+  left: 0;
+  width: 56px;
+  height: 28px;
+  border: 1px solid rgba(101, 242, 255, .28);
+  border-radius: 50%;
+  pointer-events: none;
+  transform: translateY(-50%) rotate(-24deg);
+  animation: brand-orbit 8s linear infinite;
+}
+.brand-orbit i {
+  position: absolute;
+  top: 50%;
+  right: -3px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #65f2ff;
+  box-shadow: 0 0 8px rgba(101, 242, 255, .8);
+  transform: translateY(-50%);
+}
+.menu-drawer > button i {
+  text-shadow: 0 0 9px rgba(101, 242, 255, .38);
+  transform-origin: center;
+  animation: command-icon-drift 4.4s ease-in-out infinite;
+}
+.menu-drawer > button:nth-of-type(2) i { animation-delay: -1.1s; }
+.menu-drawer > button:nth-of-type(3) i { animation-delay: -2.2s; }
+.menu-drawer > button:nth-of-type(4) i { animation-delay: -3.3s; }
+.menu-drawer > button:nth-of-type(5) i { animation-delay: -.6s; }
+.menu-drawer > button:nth-of-type(6) i { animation-delay: -1.7s; }
+.menu-drawer > button:nth-of-type(7) i { animation-delay: -2.8s; }
+.menu-drawer > button:nth-of-type(8) i { animation-delay: -3.9s; }
+.menu-drawer > button[aria-current="page"] i { color: #a7fcff; text-shadow: 0 0 12px rgba(101, 242, 255, .72); }
+.sonic-app--android .launch-splash-emblem { position: relative; isolation: isolate; }
+.sonic-app--android .splash-mark-orbit {
+  position: absolute;
+  z-index: 0;
+  width: 116px;
+  height: 49px;
+  border: 1px solid rgba(101, 242, 255, .31);
+  border-radius: 50%;
+  pointer-events: none;
+  transform: rotate(-32deg);
+  animation: splash-mark-orbit 9s linear infinite;
+}
+.sonic-app--android .splash-mark-orbit i {
+  position: absolute;
+  top: 50%;
+  right: -3px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #ff73dd;
+  box-shadow: 0 0 10px rgba(255, 115, 221, .8);
+  transform: translateY(-50%);
+}
+.sonic-app--android .launch-splash-emblem img { position: relative; z-index: 1; }
+@keyframes brand-wordmark-breathe { 0%, 100% { opacity: 1; } 50% { opacity: .92; } }
+@keyframes brand-orbit { from { transform: translateY(-50%) rotate(-24deg); } to { transform: translateY(-50%) rotate(336deg); } }
+@keyframes command-icon-drift { 0%, 100% { transform: translateY(0) rotate(0); opacity: .82; } 50% { transform: translateY(-2px) rotate(5deg); opacity: 1; } }
+@keyframes splash-mark-orbit { from { transform: rotate(-32deg); } to { transform: rotate(328deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .brand-wordmark, .brand-orbit, .menu-drawer > button i, .sonic-app--android .splash-mark-orbit { animation: none !important; }
+}

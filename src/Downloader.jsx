@@ -1166,6 +1166,7 @@ const Downloader = () => {
       {launchSplashVisible && <div className={'launch-splash' + (launchSplashLeaving ? ' launch-splash--leaving' : '')} aria-hidden="true">
         <div className="launch-splash-core">
           <div className="launch-splash-emblem">
+            <span className="splash-mark-orbit" aria-hidden="true"><i /></span>
             <img src="./sonic-symbol.svg" alt="" />
           </div>
           <strong>SONIC<span>THE ULTIMATE MANAGER</span></strong>
@@ -1179,6 +1180,7 @@ const Downloader = () => {
       <header className="topbar">
         <a className="brand" href="/" aria-label="SONIC — The Ultimate Manager home">
           <img className="brand-wordmark" src="./sonic-wordmark.svg" alt="SONIC — The Ultimate Manager" />
+          <span className="brand-orbit" aria-hidden="true"><i /></span>
         </a>
         <div className="topbar-actions">
           {!isDesktop && !isPwaInstalled && (installPrompt || isAppleMobile) && (
