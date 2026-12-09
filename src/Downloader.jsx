@@ -1117,7 +1117,7 @@ const Downloader = () => {
                 disabled={loadingDownload}
               >
                 <span className="mode-icon" aria-hidden="true">▶</span>
-                <span><strong>VIDEO</strong><small>YT · INSTA · SNAP</small></span>
+                <span><strong>VIDEO</strong><small>PUBLIC VIDEO SOURCES</small></span>
               </button>
               <button
                 className={'mode-option' + (isMusic ? ' mode-option--active mode-option--music' : '')}
@@ -1616,6 +1616,27 @@ const Downloader = () => {
         <span>SONIC⚡DOWNLOADER</span>
         <span>ONLY SAVE MEDIA YOU ARE AUTHORISED TO DOWNLOAD</span>
       </footer>
+
+      {isAndroidApp && <nav className="mobile-bottom-nav" aria-label="App sections">
+        {[
+          { section: 'home', label: 'Home', icon: '⌂' },
+          { section: 'source', label: 'Download', icon: '↓' },
+          { section: 'progress', label: 'Progress', icon: '◷', fallback: 'source' },
+          { section: 'queue', label: 'Queue', icon: '≋' },
+          { section: 'downloads', label: 'Library', icon: '▣' },
+          { section: 'settings', label: 'Settings', icon: '⚙' }
+        ].map(tab => <button
+          key={tab.section}
+          type="button"
+          className={activeSection === tab.section ? 'mobile-bottom-nav__item is-active' : 'mobile-bottom-nav__item'}
+          aria-current={activeSection === tab.section ? 'page' : undefined}
+          aria-label={tab.label}
+          onClick={() => navigateTo(tab.section, tab.fallback || tab.section)}
+        >
+          <span className="mobile-bottom-nav__icon" aria-hidden="true">{tab.icon}</span>
+          <span className="mobile-bottom-nav__label">{tab.label}</span>
+        </button>)}
+      </nav>}
     </div>
   );
 };

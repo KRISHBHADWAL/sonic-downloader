@@ -1666,3 +1666,107 @@
 @media (max-width: 520px) {
   .desktop-library-controls { grid-template-columns: 1fr; }
 }
+
+/* Lightweight Android polish: persistent destinations and restrained motion. */
+.sonic-app--android {
+  --mobile-edge: clamp(16px, 4.5vw, 24px);
+  padding-bottom: calc(96px + env(safe-area-inset-bottom));
+  background-image:
+    radial-gradient(ellipse at 12% 9%, rgba(0, 205, 255, .09), transparent 30%),
+    radial-gradient(ellipse at 88% 28%, rgba(139, 92, 246, .075), transparent 34%),
+    linear-gradient(rgba(101, 242, 255, .008) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(101, 242, 255, .008) 1px, transparent 1px);
+  background-size: auto, auto, 40px 40px, 40px 40px;
+}
+.sonic-app--android::before { display: none; }
+.sonic-app--android .topbar { background: rgba(8, 12, 24, .97); backdrop-filter: none; }
+.sonic-app--android .page-content { padding-bottom: 20px; }
+.sonic-app--android .status-dot,
+.sonic-app--android .mobile-ribbon-mark i { animation: none; }
+.sonic-app--android .mobile-ribbon-mark i { box-shadow: 0 0 7px rgba(101, 242, 255, .65); }
+.sonic-app--android .home-console::after { display: none; }
+.sonic-app--android .home-console-orbit::before,
+.sonic-app--android .home-console-orbit::after { animation: none; }
+.sonic-app--android .menu-backdrop { backdrop-filter: none; }
+.sonic-app--android .launch-splash::before,
+.sonic-app--android .launch-splash::after,
+.sonic-app--android .splash-orbit { animation: none; }
+.sonic-app--android .launch-splash::after { display: none; }
+.sonic-app--android .launch-splash-emblem { animation: splash-emblem-in .7s .08s cubic-bezier(.16,.76,.26,1) both; }
+.sonic-app--android .splash-loading-line i { animation-duration: 1.4s; }
+.sonic-app--android .menu-drawer > button { animation-duration: .24s; }
+.sonic-app--android .empty-progress-orbit span { animation: none; }
+.sonic-app--android .mobile-bottom-nav {
+  position: fixed;
+  z-index: 40;
+  right: max(10px, var(--mobile-edge));
+  bottom: max(8px, env(safe-area-inset-bottom));
+  left: max(10px, var(--mobile-edge));
+  width: min(500px, calc(100% - 2 * max(10px, var(--mobile-edge))));
+  min-height: 64px;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 2px;
+  margin-inline: auto;
+  padding: 6px;
+  border: 1px solid rgba(133, 163, 199, .17);
+  border-radius: 20px;
+  background: rgba(9, 15, 29, .98);
+  box-shadow: 0 9px 32px rgba(0, 0, 0, .42), inset 0 1px rgba(255,255,255,.035);
+  transition: transform .2s ease, opacity .2s ease;
+}
+.sonic-app--android .mobile-bottom-nav__item {
+  position: relative;
+  min-width: 0;
+  min-height: 50px;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 3px;
+  padding: 3px 1px;
+  border: 0;
+  border-radius: 13px;
+  color: #78889f;
+  background: transparent;
+  -webkit-tap-highlight-color: transparent;
+  transition: color .18s ease, background-color .18s ease;
+}
+.sonic-app--android .mobile-bottom-nav__item:focus-visible { outline: 2px solid rgba(101, 242, 255, .72); outline-offset: 1px; }
+.sonic-app--android .mobile-bottom-nav__item.is-active {
+  color: #8af6ff;
+  background: linear-gradient(145deg, rgba(101,242,255,.13), rgba(167,139,250,.075));
+}
+.sonic-app--android .mobile-bottom-nav__item.is-active::before {
+  content: "";
+  position: absolute;
+  top: -1px;
+  left: 50%;
+  width: 18px;
+  height: 2px;
+  border-radius: 2px;
+  background: #65f2ff;
+  box-shadow: 0 0 9px rgba(101,242,255,.7);
+  transform: translateX(-50%);
+}
+.sonic-app--android .mobile-bottom-nav__icon { font: 18px/1 system-ui, sans-serif; }
+.sonic-app--android .mobile-bottom-nav__label { overflow: hidden; max-width: 100%; color: inherit; font: 700 8px/1.1 system-ui, sans-serif; letter-spacing: .01em; text-overflow: ellipsis; white-space: nowrap; }
+.sonic-app--android .mobile-bottom-nav__item.is-active .mobile-bottom-nav__icon { animation: tab-select .22s cubic-bezier(.16,.76,.26,1) both; }
+.sonic-app--android:has(input:focus, textarea:focus, select:focus) .mobile-bottom-nav {
+  transform: translateY(calc(100% + env(safe-area-inset-bottom)));
+  opacity: 0;
+  pointer-events: none;
+}
+
+@keyframes android-view-enter { from { opacity: 0; } to { opacity: 1; } }
+@keyframes ribbon-reveal { from { opacity: 0; } to { opacity: 1; } }
+@keyframes splash-emblem-in { from { opacity: 0; transform: perspective(500px) rotateY(-12deg) rotateX(7deg) scale(.92); } to { opacity: 1; transform: perspective(500px) rotateY(0) rotateX(0) scale(1); } }
+@keyframes tab-select { from { transform: translateY(2px) scale(.9); } to { transform: translateY(0) scale(1); } }
+
+@media (max-width: 360px) {
+  .sonic-app--android .mobile-bottom-nav { gap: 0; padding-inline: 4px; }
+  .sonic-app--android .mobile-bottom-nav__label { font-size: 7px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sonic-app--android .mobile-bottom-nav__item.is-active .mobile-bottom-nav__icon,
+  .sonic-app--android .launch-splash-emblem { animation: none; }
+}

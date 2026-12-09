@@ -8,7 +8,8 @@ SONIC Android packages the browser interface and a local media API inside one ap
 - YouTube and SoundCloud playlist scanning with item selection and batch queue management.
 - Resolution and frame-rate selection, audio extraction formats, video container selection, and subtitle embedding.
 - Persistent queue, retry/cancel controls, download history, saved-file library, and download notifications.
-- Animated hamburger navigation between downloads, live progress, queue, library, and settings; failed downloads can retry, refresh source details, or reset the progress display.
+- Persistent bottom navigation plus a hamburger menu for home, downloads, live progress, queue, library, and settings; focused screen transitions respect reduced-motion preferences.
+- Failed downloads can retry, refresh source details, or reset the progress display; the bottom bar moves out of the way while the keyboard is open.
 - Downloads saved to the phone's `Downloads/Sonic` folder. SoundCloud audio uses only the uploader-enabled original download; it never falls back to stream capture.
 - Android share-sheet link intake; Android 10 (API 29) or newer; arm64 phones and x86_64 emulators.
 
