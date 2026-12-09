@@ -1255,7 +1255,9 @@ const Downloader = () => {
                     {musicInfo.originalFormat && musicInfo.originalFormat.ext && <span>{musicInfo.originalFormat.ext.toUpperCase()} ORIGINAL</span>}
                     {musicInfo.originalFormat && musicInfo.originalFormat.filesize && <span>{(musicInfo.originalFormat.filesize / (1024 * 1024)).toFixed(1)} MB</span>}
                   </div>
-                  <a className="soundcloud-link" href={musicInfo.permalink || url} target="_blank" rel="noreferrer">OPEN ON SOUNDCLOUD ↗</a>
+                  <a className="soundcloud-link" href={musicInfo.permalink || url} target={isAndroidApp ? undefined : '_blank'} rel="noreferrer">
+                    {musicInfo.downloadAvailable ? 'OPEN ON SOUNDCLOUD' : 'SIGN IN / STREAM ON SOUNDCLOUD'} ↗
+                  </a>
                 </div>
                 <div className={'track-permission' + (musicInfo.downloadAvailable ? ' track-permission--yes' : '')} aria-label={musicInfo.downloadAvailable ? 'Download permitted' : 'Download not available'}>
                   <span>{musicInfo.downloadAvailable ? '✓' : '×'}</span>
@@ -1263,7 +1265,11 @@ const Downloader = () => {
                 </div>
               </div>
               <div className="music-action-row">
-                <div className="music-policy-note">Only SoundCloud's original downloadable files are offered. Set imports queue individual tracks, and each track must be downloadable. No stream capture.</div>
+                <div className="music-policy-note">
+                  {musicInfo.downloadAvailable
+                    ? "The uploader has enabled the original file, so Sonic can download it."
+                    : "Open SoundCloud to sign in and stream. Sonic can download the original only when the uploader enables downloads."}
+                </div>
                 <button
                   className="neon-button neon-button--music"
                   type="button"

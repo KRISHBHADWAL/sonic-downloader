@@ -16,6 +16,7 @@ import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.webkit.WebResourceRequest
 import com.yausername.ffmpeg.FFmpeg
 import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLException
@@ -59,13 +60,28 @@ class MainActivity : Activity() {
             settings.javaScriptCanOpenWindowsAutomatically = false
             webChromeClient = WebChromeClient()
             webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean =
+                    handleWebNavigation(request?.url)
+
+                @Suppress("DEPRECATION")
                 override fun shouldOverrideUrlLoading(view: WebView?, url: String?): Boolean =
-                    url != null && !url.startsWith("http://127.0.0.1:47631/")
+                    handleWebNavigation(url?.let(Uri::parse))
             }
             addJavascriptInterface(AndroidDownloads(api), "sonicAndroidDownloads")
             loadUrl("http://127.0.0.1:47631/")
         }
         setContentView(webView)
+    }
+
+    private fun handleWebNavigation(uri: Uri?): Boolean {
+        if (uri == null) return false
+        if (uri.scheme == "http" && uri.host == "127.0.0.1" && uri.port == 47631) return false
+        val host = uri.host?.lowercase()?.trimEnd('.')
+        if (uri.scheme == "https" && host in setOf("soundcloud.com", "www.soundcloud.com", "m.soundcloud.com", "on.soundcloud.com")) {
+            runCatching { startActivity(Intent(Intent.ACTION_VIEW, uri)) }
+            return true
+        }
+        return true
     }
 
     override fun onBackPressed() {
