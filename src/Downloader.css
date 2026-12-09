@@ -756,6 +756,14 @@
 }
 
 @media (max-width: 720px) {
+  .topbar {
+    background: #090e18;
+    backdrop-filter: none;
+  }
+
+  .download-panel { backdrop-filter: none; }
+  .ambient { filter: blur(72px); animation: none; opacity: 0.1; }
+
   .sonic-app {
     padding-inline: 18px;
   }
