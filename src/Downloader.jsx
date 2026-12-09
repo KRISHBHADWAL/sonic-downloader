@@ -80,6 +80,10 @@ function safeImageUrl(value) {
   }
 }
 
+function isPlayableMediaFilename(value) {
+  return typeof value === 'string' && /\.(mp4|m4v|mov|webm|mkv|3gp|mp3|m4a|opus|ogg|oga|wav|aac|flac)$/i.test(value);
+}
+
 function formatBytes(bytes) {
   const value = Number(bytes);
   if (!Number.isFinite(value) || value < 0) return 'Unknown size';
@@ -323,6 +327,17 @@ const Downloader = () => {
       if (componentMountedRef.current) setDesktopLibrary(Array.isArray(items) ? items : []);
     } catch {
       if (componentMountedRef.current) setDesktopLibrary([]);
+    }
+  };
+
+  const playSavedMedia = item => {
+    const android = getAndroidBridge();
+    if (!android || typeof android.playSavedDownload !== 'function') return;
+    try {
+      if (!android.playSavedDownload(item.id)) throw new Error('Sonic could not open this media file. Check that it is still saved in Downloads/Sonic.');
+    } catch (error) {
+      setVariant('warning');
+      setMessage(error && error.message ? error.message : 'Sonic could not play this file.');
     }
   };
 
@@ -1522,18 +1537,19 @@ const Downloader = () => {
                       </div>
                       <button
                         type="button"
-                        className="text-button"
+                        className={isAndroidApp && isPlayableMediaFilename(item.filename) ? 'text-button play-media-button' : 'text-button'}
                         disabled={item.exists === false}
                         onClick={async () => {
                           try {
-                            if (isAndroidApp) window.sonicAndroidDownloads.openSavedDownload(item.id);
+                            if (isAndroidApp && isPlayableMediaFilename(item.filename)) playSavedMedia(item);
+                            else if (isAndroidApp) window.sonicAndroidDownloads.openSavedDownload(item.id);
                             else await window.sonicDesktop.showSavedDownload(item.id);
                           } catch (error) {
                             setVariant('warning');
                             setMessage(error && error.message ? error.message : 'Could not show that saved file.');
                           }
                         }}
-                      >{isAndroidApp ? 'OPEN FILE' : 'SHOW IN FOLDER'}</button>
+                      >{isAndroidApp && isPlayableMediaFilename(item.filename) ? 'PLAY IN SONIC' : isAndroidApp ? 'OPEN FILE' : 'SHOW IN FOLDER'}</button>
                       <button
                         type="button"
                         className="text-button queue-error"

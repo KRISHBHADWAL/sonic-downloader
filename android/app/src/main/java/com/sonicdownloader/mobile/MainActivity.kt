@@ -155,6 +155,32 @@ class MainActivity : Activity() {
         }.getOrDefault(false)
 
         @JavascriptInterface
+        fun playSavedDownload(id: String): Boolean = runCatching {
+            val uri = Uri.parse(id)
+            require(uri.scheme == "content" && uri.authority == "media") { "This saved file cannot be played in Sonic." }
+            val projection = arrayOf(MediaStore.MediaColumns.DISPLAY_NAME, MediaStore.MediaColumns.RELATIVE_PATH)
+            val details = contentResolver.query(uri, projection, null, null, null)?.use { cursor ->
+                if (!cursor.moveToFirst()) null else Pair(
+                    cursor.getString(cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.DISPLAY_NAME)) ?: "media",
+                    cursor.getString(cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.RELATIVE_PATH)) ?: ""
+                )
+            } ?: error("This saved file is no longer available.")
+            require(details.second == "Download/Sonic/") { "Sonic can only play files from its own library." }
+            val extension = details.first.substringAfterLast('.', "").lowercase()
+            val audio = extension in setOf("mp3", "m4a", "opus", "ogg", "oga", "wav", "aac", "flac")
+            require(audio || extension in setOf("mp4", "m4v", "mov", "webm", "mkv", "3gp")) {
+                "This file format is not supported by the Sonic player."
+            }
+            val launch = Intent(this@MainActivity, PlayerActivity::class.java)
+                .setData(uri)
+                .putExtra(PlayerActivity.EXTRA_TITLE, details.first)
+                .putExtra(PlayerActivity.EXTRA_IS_AUDIO, audio)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            runOnUiThread { startActivity(launch) }
+            true
+        }.getOrDefault(false)
+
+        @JavascriptInterface
         fun deleteSavedDownload(id: String): String = runCatching {
             val uri = Uri.parse(id)
             require(uri.scheme == "content")

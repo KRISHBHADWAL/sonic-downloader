@@ -1669,6 +1669,10 @@
   outline: 1px solid rgba(101, 242, 255, 0.6);
   border-color: rgba(101, 242, 255, 0.5);
 }
+.play-media-button { width: fit-content; border: 1px solid rgba(101,242,255,.25); border-radius: 999px; padding: 8px 11px; color: #8af6ff; background: rgba(101,242,255,.07); transition: transform .16s ease, border-color .16s ease, background-color .16s ease; }
+.play-media-button:hover:not(:disabled) { transform: translateY(-1px); border-color: rgba(101,242,255,.5); background: rgba(101,242,255,.13); }
+.play-media-button:active:not(:disabled) { transform: scale(.97); }
+.sonic-app--android .play-media-button { min-height: 40px; padding-inline: 14px; letter-spacing: .08em; }
 @media (max-width: 520px) {
   .desktop-library-controls { grid-template-columns: 1fr; }
 }

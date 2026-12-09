@@ -11,6 +11,7 @@ SONIC Android packages the browser interface and a local media API inside one ap
 - Persistent bottom navigation plus a hamburger menu for home, downloads, live progress, queue, library, and settings; focused screen transitions respect reduced-motion preferences.
 - Failed downloads can retry, refresh source details, or reset the progress display; the bottom bar moves out of the way while the keyboard is open.
 - Downloads saved to the phone's `Downloads/Sonic` folder. SoundCloud prefers uploader-enabled originals and can convert available public audio; premium, private, and restricted tracks stay unavailable.
+- Play supported saved audio and video inside SONIC with the native player, seeking, playback controls, and a lightweight animated audio cover.
 - Android share-sheet link intake; Android 10 (API 29) or newer; arm64 phones and x86_64 emulators.
 
 The phone needs an internet connection to retrieve media. Private, login-protected, region-restricted, or otherwise unavailable sources can fail, and yt-dlp support can change when media sites change. Public YouTube, Instagram, Snapchat, TikTok, X/Twitter, and Pinterest post URLs, plus SoundCloud track/set URLs, are accepted.

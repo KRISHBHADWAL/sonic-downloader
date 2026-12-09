@@ -8,6 +8,7 @@
         android:label="@string/app_name"
         android:theme="@style/Theme.Sonic.Splash"
         android:usesCleartextTraffic="true">
+        <activity android:name=".PlayerActivity" android:exported="false" android:theme="@style/Theme.Sonic" android:configChanges="orientation|screenSize|keyboardHidden" />
         <activity android:name=".MainActivity" android:exported="true" android:configChanges="orientation|screenSize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
