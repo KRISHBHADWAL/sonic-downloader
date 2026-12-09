@@ -79,8 +79,7 @@ class MainActivity : Activity() {
     private fun handleWebNavigation(uri: Uri?): Boolean {
         if (uri == null) return false
         if (uri.scheme == "http" && uri.host == "127.0.0.1" && uri.port == 47631) return false
-        val host = uri.host?.lowercase()?.trimEnd('.')
-        if (uri.scheme == "https" && host in setOf("soundcloud.com", "www.soundcloud.com", "m.soundcloud.com", "on.soundcloud.com")) {
+        if (uri.scheme == "https" || uri.scheme == "http") {
             runCatching { startActivity(Intent(Intent.ACTION_VIEW, uri)) }
             return true
         }

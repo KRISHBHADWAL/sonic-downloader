@@ -11,13 +11,13 @@ SONIC — The Ultimate Manager packages its cyberpunk command deck and local med
 - A separate direct-file manager for HTTP/HTTPS links, batch paste, background transfers, category filtering, retry, pause/resume, and scheduled starts; files are saved in `Downloads/Sonic`.
 - A separate download browser that queues normal file links, discovers common downloadable links on a page, and routes `.torrent` files and magnet links into a dedicated torrent queue.
 - Background torrent transfers with progress, pause/resume/cancel/retry controls, restart recovery, and completed files exported to `Downloads/Sonic`.
-- Persistent bottom navigation plus a hamburger menu for home, downloads, live progress, queue, library, and settings; focused screen transitions respect reduced-motion preferences.
-- Failed downloads can retry, refresh source details, or reset the progress display; the bottom bar moves out of the way while the keyboard is open.
+- A single top hamburger menu for home, media downloads, live progress, queue, library, a dedicated direct download manager, a separate torrent manager, and settings. The menu scrolls on smaller displays and respects reduced-motion preferences.
+- Failed downloads can retry, refresh source details, or reset the progress display.
 - Downloads saved to the phone's `Downloads/Sonic` folder. SoundCloud prefers uploader-enabled originals and can convert available public audio; premium, private, and restricted tracks stay unavailable.
 - Play supported saved audio and video inside SONIC with the native player, seeking, playback controls, and a lightweight animated audio cover.
 - Android share-sheet link intake; Android 10 (API 29) or newer; arm64 phones and x86_64 emulators.
-- Responsive phone layouts include safe-area spacing, a compact seven-section navigation dock, landscape support, and reduced-motion handling.
-- Open-source project links on the home screen connect to the repository and creator profile.
+- Responsive phone layouts include safe-area spacing, compact hamburger navigation, landscape support, and reduced-motion handling.
+- Home-screen links open the GitHub project or the new support and feedback issue form in the device browser.
 
 The phone needs an internet connection to retrieve media. Private, login-protected, region-restricted, or otherwise unavailable sources can fail, and yt-dlp support can change when media sites change. Public YouTube, Instagram, Snapchat, TikTok, X/Twitter, and Pinterest post URLs, plus SoundCloud track/set URLs, are accepted.
 
@@ -43,7 +43,7 @@ The APKs are written to `app/build/outputs/apk/debug/`. Use `app-arm64-v8a-debug
 
 ### Latest installable build
 
-The [v1.1.0 GitHub release](https://github.com/KRISHBHADWAL/sonic-downloader/releases/tag/v1.1.0) includes an arm64 APK for most Android phones and an x86_64 APK for compatible devices and emulators. These direct-install APKs are signed with the development key; app-store distribution requires a production signing key.
+The [v1.1.1 GitHub release](https://github.com/KRISHBHADWAL/sonic-downloader/releases/tag/v1.1.1) includes an arm64 APK for most Android phones and an x86_64 APK for compatible devices and emulators. These direct-install APKs are signed with the development key; app-store distribution requires a production signing key.
 
 To install and launch on a connected phone or running emulator:
 

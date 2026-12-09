@@ -935,11 +935,13 @@
 .sonic-app--android #queue,
 .sonic-app--android #downloads,
 .sonic-app--android #manager,
+.sonic-app--android #torrent,
 .sonic-app--android #settings { display: none; }
 .sonic-app--android.sonic-app--view-source #source,
 .sonic-app--android.sonic-app--view-queue #queue,
 .sonic-app--android.sonic-app--view-downloads #downloads,
 .sonic-app--android.sonic-app--view-manager #manager,
+.sonic-app--android.sonic-app--view-torrent #torrent,
 .sonic-app--android.sonic-app--view-settings #settings { display: block; }
 .sonic-app--android.sonic-app--view-progress #source { display: block; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; animation: android-view-enter .48s cubic-bezier(.16,.76,.26,1) both; }
 .sonic-app--android.sonic-app--view-progress #source > * { display: none !important; }
@@ -949,6 +951,7 @@
 .sonic-app--android.sonic-app--view-queue #queue,
 .sonic-app--android.sonic-app--view-downloads #downloads,
 .sonic-app--android.sonic-app--view-manager #manager,
+.sonic-app--android.sonic-app--view-torrent #torrent,
 .sonic-app--android.sonic-app--view-settings #settings { animation: android-view-enter .48s cubic-bezier(.16,.76,.26,1) both; }
 .managed-download-options { display: grid; gap: 7px; margin-top: 12px; }
 .managed-download-options label { color: #8da1b9; font: 800 9px "SFMono-Regular", Consolas, monospace; letter-spacing: .12em; }
@@ -1813,6 +1816,11 @@
 .sonic-app--android .sonic-progress-fill { transition: width .24s cubic-bezier(.2,.75,.25,1); }
 .sonic-app--android .mobile-bottom-nav__item { transition: color .16s ease, background-color .16s ease, transform .16s cubic-bezier(.2,.75,.25,1); }
 .sonic-app--android .mobile-bottom-nav__item.is-active .mobile-bottom-nav__icon { animation: tab-select .18s cubic-bezier(.2,.75,.25,1) both; }
+
+/* Android navigation uses the top command drawer as its single section switcher. */
+.sonic-app--android .mobile-bottom-nav { display: none !important; }
+.sonic-app--android .page-content { padding-bottom: max(20px, env(safe-area-inset-bottom)); }
+.sonic-app--android .menu-drawer { max-height: min(78dvh, 620px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 .sonic-app--android button:not(:disabled),
 .sonic-app--android select,
 .sonic-app--android input,
@@ -2065,8 +2073,9 @@
 .sonic-app--android.sonic-app--view-queue #queue,
 .sonic-app--android.sonic-app--view-downloads #downloads,
 .sonic-app--android.sonic-app--view-manager #manager,
+.sonic-app--android.sonic-app--view-torrent #torrent,
 .sonic-app--android.sonic-app--view-settings #settings { animation: cyber-panel-enter .34s cubic-bezier(.16,.76,.26,1) both; }
-.sonic-app--android .page-footer { display: flex; flex-wrap: wrap; gap: 8px 18px; padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
+.sonic-app--android .page-footer { display: flex; flex-wrap: wrap; gap: 8px 18px; padding-bottom: max(20px, env(safe-area-inset-bottom)); }
 
 @media (max-width: 480px) {
   .sonic-app--android .home-support { grid-template-columns: 1fr; }

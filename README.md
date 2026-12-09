@@ -45,7 +45,8 @@
 
 - **VIDEO** — inspect available formats, choose a resolution and frame rate, and download supported videos.
 - **MUSIC** — inspect individual SoundCloud tracks; save the uploader-enabled original file or convert available public audio when no original file is offered.
-- **FILES** — use the separate Android file manager for direct links, in-app browser capture, batch transfers, and torrents.
+- **DOWNLOAD MANAGER** — manage direct links, in-app browser capture, batch transfers, scheduling, retries, and file categories on Android.
+- **TORRENT MANAGER** — add magnet links or torrent URLs to a dedicated peer-to-peer queue with pause, resume, retry, and cancel controls.
 - **PLAYBACK** — listen to supported audio and watch supported video in the Android app.
 
 The React interface runs in a browser or Electron desktop shell. The standalone Android app includes the same media workspace plus on-device file and torrent managers, an in-app browser, and native playback.
@@ -198,7 +199,7 @@ Open **http://127.0.0.1:5173** after the API and frontend report that they are r
 
 ### Standalone Android app
 
-For a phone-only install with no computer or local server, install **SONIC — The Ultimate Manager** from the [latest Android release](https://github.com/KRISHBHADWAL/sonic-downloader/releases/latest). The app bundles yt-dlp, QuickJS, FFmpeg and the torrent engine; it includes a separate in-app browser and file manager, and saves completed downloads to the phone's `Downloads/Sonic` folder. Get the [arm64 APK](https://github.com/KRISHBHADWAL/sonic-downloader/releases/latest/download/SONIC-Android-arm64-v1.1.0.apk) for most phones or the [x86_64 APK](https://github.com/KRISHBHADWAL/sonic-downloader/releases/latest/download/SONIC-Android-x86_64-v1.1.0.apk) for x86_64 devices and emulators. See the [Android guide](android/README.md) for build instructions and platform details.
+For a phone-only install with no computer or local server, install **SONIC — The Ultimate Manager** from the [latest Android release](https://github.com/KRISHBHADWAL/sonic-downloader/releases/latest). The app bundles yt-dlp, QuickJS, FFmpeg and the torrent engine; it includes a separate in-app browser, dedicated direct-download and torrent managers, and saves completed downloads to the phone's `Downloads/Sonic` folder. Get the [arm64 APK](https://github.com/KRISHBHADWAL/sonic-downloader/releases/latest/download/SONIC-Android-arm64-v1.1.1.apk) for most phones or the [x86_64 APK](https://github.com/KRISHBHADWAL/sonic-downloader/releases/latest/download/SONIC-Android-x86_64-v1.1.1.apk) for x86_64 devices and emulators. See the [Android guide](android/README.md) for build instructions and platform details.
 
 ### Install SONIC on a phone over your home Wi-Fi
 

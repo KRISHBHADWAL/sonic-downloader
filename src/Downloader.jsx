@@ -194,6 +194,7 @@ const Downloader = () => {
   const [managedTasks, setManagedTasks] = useState([]);
   const [torrentInput, setTorrentInput] = useState('');
   const [torrentTasks, setTorrentTasks] = useState([]);
+  const [torrentMessage, setTorrentMessage] = useState('');
   const [managedFilter, setManagedFilter] = useState('all');
   const [managedSchedule, setManagedSchedule] = useState('');
   const [managedMessage, setManagedMessage] = useState('');
@@ -441,7 +442,7 @@ const Downloader = () => {
   };
 
   useEffect(() => {
-    if (!isAndroidApp || activeSection !== 'manager') return undefined;
+    if (!isAndroidApp || !['manager', 'torrent'].includes(activeSection)) return undefined;
     refreshManagedDownloads();
     refreshTorrents();
     const timer = window.setInterval(() => { refreshManagedDownloads(); refreshTorrents(); }, 1000);
@@ -503,17 +504,18 @@ const Downloader = () => {
       const result = JSON.parse(bridge.enqueueTorrent(value));
       if (!result.ok) throw new Error(result.error || 'Could not add that torrent.');
       setTorrentInput('');
-      setManagedMessage('Torrent added to the separate torrent queue.');
+      setTorrentMessage('Torrent added to the queue.');
       refreshTorrents();
-    } catch (error) { setManagedMessage(error.message || 'Enter a valid magnet or .torrent URL.'); }
+    } catch (error) { setTorrentMessage(error.message || 'Enter a valid magnet or .torrent URL.'); }
   };
 
   const controlTorrent = (id, action) => {
     const bridge = getAndroidBridge();
     if (!bridge || typeof bridge.controlTorrent !== 'function' || !bridge.controlTorrent(id, action)) {
-      setManagedMessage('Could not update that torrent.');
+      setTorrentMessage('Could not update that torrent.');
       return;
     }
+    setTorrentMessage(action === 'pause' ? 'Torrent paused.' : action === 'resume' ? 'Torrent resumed.' : action === 'cancel' ? 'Torrent cancelled.' : 'Torrent removed.');
     window.setTimeout(refreshTorrents, 250);
   };
 
@@ -1213,8 +1215,9 @@ const Downloader = () => {
           <button type="button" aria-current={activeSection === 'progress' ? 'page' : undefined} onClick={() => navigateTo('progress', 'source')}>03 <span>PROGRESS</span><i>◌</i></button>
           <button type="button" aria-current={activeSection === 'queue' ? 'page' : undefined} onClick={() => navigateTo('queue')}>04 <span>QUEUE</span><i>≋</i></button>
           <button type="button" aria-current={activeSection === 'downloads' ? 'page' : undefined} onClick={() => navigateTo('downloads')}>05 <span>LIBRARY</span><i>▣</i></button>
-          {isAndroidApp && <button type="button" aria-current={activeSection === 'manager' ? 'page' : undefined} onClick={() => navigateTo('manager')}>06 <span>FILE MANAGER</span><i>⇩</i></button>}
-          <button type="button" aria-current={activeSection === 'settings' ? 'page' : undefined} onClick={() => navigateTo('settings')}>07 <span>SETTINGS</span><i>⚙</i></button>
+          {isAndroidApp && <button type="button" aria-current={activeSection === 'manager' ? 'page' : undefined} onClick={() => navigateTo('manager')}>06 <span>DOWNLOAD MANAGER</span><i>⇩</i></button>}
+          {isAndroidApp && <button type="button" aria-current={activeSection === 'torrent' ? 'page' : undefined} onClick={() => navigateTo('torrent')}>07 <span>TORRENT MANAGER</span><i>◈</i></button>}
+          <button type="button" aria-current={activeSection === 'settings' ? 'page' : undefined} onClick={() => navigateTo('settings')}>08 <span>SETTINGS</span><i>⚙</i></button>
         </nav>
       </header>
 
@@ -1231,15 +1234,15 @@ const Downloader = () => {
             <button type="button" className="neon-button neon-button--primary" onClick={() => navigateTo('source')}>OPEN DOWNLOAD DECK <span aria-hidden="true">↗</span></button>
           </div>}
           <div className="home-support" aria-label="Support and project links">
-            <a href="https://github.com/KRISHBHADWAL/sonic-downloader" target="_blank" rel="noreferrer"><span className="support-icon" aria-hidden="true">⌘</span><span><strong>SONIC ON GITHUB</strong><small>Explore the code · star the project · share feedback</small></span><i aria-hidden="true">↗</i></a>
-            <a href="https://github.com/KRISHBHADWAL" target="_blank" rel="noreferrer"><span className="support-icon support-icon--pink" aria-hidden="true">✦</span><span><strong>SUPPORT THE CREATOR</strong><small>Follow my work and help SONIC reach more people</small></span><i aria-hidden="true">↗</i></a>
+            <a href="https://github.com/KRISHBHADWAL/sonic-downloader"><span className="support-icon" aria-hidden="true">⌘</span><span><strong>SONIC ON GITHUB</strong><small>Explore the code · star the project</small></span><i aria-hidden="true">↗</i></a>
+            <a href="https://github.com/KRISHBHADWAL/sonic-downloader/issues/new"><span className="support-icon support-icon--pink" aria-hidden="true">✦</span><span><strong>SUPPORT &amp; FEEDBACK</strong><small>Report a problem or suggest an improvement</small></span><i aria-hidden="true">↗</i></a>
           </div>
         </section>
 
         {isAndroidApp && activeSection !== 'home' && <div className="mobile-section-ribbon" key={activeSection}>
           <span className="mobile-ribbon-mark"><i /></span>
-          <div><small>SONIC / WORKSPACE</small><strong>{({ source: 'DOWNLOAD', progress: 'LIVE PROGRESS', queue: 'QUEUE MANAGER', downloads: 'YOUR LIBRARY', manager: 'FILE MANAGER', settings: 'SYSTEM SETTINGS' })[activeSection] || 'WORKSPACE'}</strong></div>
-          <span className="ribbon-index">{({ source: '01', progress: '02', queue: '03', downloads: '04', manager: '05', settings: '06' })[activeSection]}</span>
+          <div><small>SONIC / WORKSPACE</small><strong>{({ source: 'DOWNLOAD', progress: 'LIVE PROGRESS', queue: 'QUEUE MANAGER', downloads: 'YOUR LIBRARY', manager: 'DOWNLOAD MANAGER', torrent: 'TORRENT MANAGER', settings: 'SYSTEM SETTINGS' })[activeSection] || 'WORKSPACE'}</strong></div>
+          <span className="ribbon-index">{({ source: '02', progress: '03', queue: '04', downloads: '05', manager: '06', torrent: '07', settings: '08' })[activeSection]}</span>
         </div>}
 
         <section className="download-panel" id="source" aria-label="SONIC download workspace">
@@ -1510,18 +1513,15 @@ const Downloader = () => {
           </section>}
         </section>
 
-        {isAndroidApp && <section className="workspace-panel direct-manager-panel" id="manager" aria-label="Direct file download manager">
-          <div className="workspace-heading">
-            <div><span className="panel-kicker">06 / GENERAL FILE TRANSFERS</span><h2>Download manager</h2></div>
-            <span className="panel-chip">{managedTasks.filter(task => ['queued', 'downloading', 'scheduled'].includes(task.status)).length} ACTIVE</span>
-          </div>
-          <p className="workspace-note">A separate manager for direct file links. Downloads run in the background, can resume when the server supports byte ranges, and save to Downloads/Sonic. Media extraction stays in the existing Download and Queue sections.</p>
-          <div className="workspace-actions"><button type="button" className="neon-button neon-button--primary" onClick={() => getAndroidBridge()?.openDownloadBrowser?.('')}>OPEN DOWNLOAD BROWSER ↗</button></div>
+        {isAndroidApp && <section className="workspace-panel torrent-manager-panel" id="torrent" aria-label="Torrent manager">
+          <div className="workspace-heading"><div><span className="panel-kicker">07 / PEER TO PEER</span><h2>Torrent manager</h2></div><span className="panel-chip">{torrentTasks.filter(task => ['queued', 'downloading', 'paused'].includes(task.status)).length} ACTIVE</span></div>
+          <p className="workspace-note">Add a magnet link or torrent file URL. Transfers run on this device and completed files are saved under Downloads/Sonic.</p>
           <label className="workspace-label" htmlFor="torrent-source">TORRENT / MAGNET LINK</label>
           <div className="workspace-actions">
             <input id="torrent-source" className="managed-torrent-input" value={torrentInput} onChange={event => setTorrentInput(event.target.value)} placeholder="magnet:?xt=urn:btih:… or https://…/file.torrent" autoCapitalize="off" autoCorrect="off" />
             <button type="button" className="text-button" onClick={addTorrent} disabled={!torrentInput.trim()}>ADD TORRENT</button>
           </div>
+          {torrentMessage && <p className="managed-download-message" role="status" aria-live="polite">{torrentMessage}</p>}
           <div className="managed-download-list managed-torrent-list">
             {torrentTasks.map(task => <article className="managed-download-card" key={task.id}>
               <div className="managed-download-summary"><span className={'queue-status queue-status--' + task.status}>{task.status.toUpperCase()}</span><strong>{task.name}</strong><small>TORRENT · {task.progress}%</small>{task.error && <small className="queue-error">{task.error}</small>}</div>
@@ -1536,6 +1536,12 @@ const Downloader = () => {
             </article>)}
             {!torrentTasks.length && <p className="workspace-empty">Magnet links and torrent files appear here. Downloads save under Downloads/Sonic.</p>}
           </div>
+        </section>}
+
+        {isAndroidApp && <section className="workspace-panel direct-manager-panel" id="manager" aria-label="Direct file download manager">
+          <div className="workspace-heading"><div><span className="panel-kicker">06 / DIRECT FILE TRANSFERS</span><h2>Download manager</h2></div><span className="panel-chip">{managedTasks.filter(task => ['queued', 'downloading', 'scheduled'].includes(task.status)).length} ACTIVE</span></div>
+          <p className="workspace-note">Manage direct file links separately from media downloads. Transfers run in the background, can resume when the server supports byte ranges, and save to Downloads/Sonic.</p>
+          <div className="workspace-actions"><button type="button" className="neon-button neon-button--primary" onClick={() => getAndroidBridge()?.openDownloadBrowser?.('')}>OPEN DOWNLOAD BROWSER ↗</button></div>
           <label className="workspace-label" htmlFor="managed-download-urls">DIRECT FILE LINKS · ONE PER LINE</label>
           <textarea
             id="managed-download-urls"
@@ -1870,27 +1876,6 @@ const Downloader = () => {
         <span>YOUR DOWNLOADS. YOUR DEVICE. YOUR CONTROL.</span>
       </footer>
 
-      {isAndroidApp && <nav className="mobile-bottom-nav" aria-label="App sections">
-        {[
-          { section: 'home', label: 'Home', icon: '⌂' },
-          { section: 'source', label: 'Download', icon: '↓' },
-          { section: 'progress', label: 'Progress', icon: '◷', fallback: 'source' },
-          { section: 'queue', label: 'Queue', icon: '≋' },
-          { section: 'downloads', label: 'Library', icon: '▣' },
-          { section: 'manager', label: 'Files', icon: '⇩' },
-          { section: 'settings', label: 'Settings', icon: '⚙' }
-        ].map(tab => <button
-          key={tab.section}
-          type="button"
-          className={activeSection === tab.section ? 'mobile-bottom-nav__item is-active' : 'mobile-bottom-nav__item'}
-          aria-current={activeSection === tab.section ? 'page' : undefined}
-          aria-label={tab.label}
-          onClick={() => navigateTo(tab.section, tab.fallback || tab.section)}
-        >
-          <span className="mobile-bottom-nav__icon" aria-hidden="true">{tab.icon}</span>
-          <span className="mobile-bottom-nav__label">{tab.label}</span>
-        </button>)}
-      </nav>}
     </div>
   );
 };
