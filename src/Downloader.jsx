@@ -7,7 +7,17 @@ import './Downloader.css';
 function getDesktopBridge() {
   return typeof window !== 'undefined' ? window.sonicDesktop || null : null;
 }
-const DEFAULT_API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:4000';
+const DEFAULT_API_BASE_URL = import.meta.env.VITE_API_BASE_URL || (() => {
+  if (typeof window === 'undefined' || ['127.0.0.1', 'localhost'].includes(window.location.hostname)) {
+    return 'http://127.0.0.1:4000';
+  }
+  return window.location.protocol + '//' + window.location.hostname + ':4000';
+})();
+
+function readBrowserApiToken() {
+  try { return window.localStorage.getItem('sonicApiToken') || ''; }
+  catch { return ''; }
+}
 
 function awaitErrorMessage(error) {
   if (error && error.response && error.response.data && error.response.data.error) return error.response.data.error;
@@ -161,14 +171,52 @@ const Downloader = () => {
   const [desktopLibrarySearch, setDesktopLibrarySearch] = useState('');
   const [desktopLibrarySort, setDesktopLibrarySort] = useState('newest');
   const isDesktop = typeof window !== 'undefined' && Boolean(window.sonicDesktop && window.sonicDesktop.isDesktop);
+  const [installPrompt, setInstallPrompt] = useState(null);
+  const [pwaInstallHint, setPwaInstallHint] = useState('');
+  const isAppleMobile = typeof navigator !== 'undefined' &&
+    (/iPhone|iPad|iPod/.test(navigator.userAgent) ||
+      (navigator.userAgent.includes('Macintosh') && navigator.maxTouchPoints > 1));
+  const isPwaInstalled = typeof window !== 'undefined' &&
+    (window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true);
   const [desktopApiToken, setDesktopApiToken] = useState('');
+  const [browserApiToken, setBrowserApiToken] = useState(readBrowserApiToken);
   const [desktopApiConfigReady, setDesktopApiConfigReady] = useState(!isDesktop);
   const [desktopApiConfigError, setDesktopApiConfigError] = useState('');
   const desktopBridge = getDesktopBridge();
   const API_BASE_URL = (desktopBridge && desktopBridge.apiBaseUrl) || DEFAULT_API_BASE_URL;
-  const API_HEADERS = desktopApiToken ? { 'X-Sonic-API-Token': desktopApiToken } : {};
+  const API_TOKEN_VALUE = desktopApiToken || browserApiToken;
+  const API_HEADERS = API_TOKEN_VALUE ? { 'X-Sonic-API-Token': API_TOKEN_VALUE } : {};
   const desktopApiReady = !isDesktop || desktopApiConfigReady;
   const desktopBackendReady = !isDesktop || (desktopApiReady && Boolean(desktopRuntime && desktopRuntime.ready));
+
+  useEffect(() => {
+    if (isDesktop || typeof window === 'undefined') return undefined;
+    const handleInstallAvailable = event => {
+      event.preventDefault();
+      setInstallPrompt(event);
+    };
+    const handleInstalled = () => {
+      setInstallPrompt(null);
+      setPwaInstallHint('SONIC is installed on this device.');
+    };
+    window.addEventListener('beforeinstallprompt', handleInstallAvailable);
+    window.addEventListener('appinstalled', handleInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', handleInstallAvailable);
+      window.removeEventListener('appinstalled', handleInstalled);
+    };
+  }, [isDesktop]);
+
+  async function installPwa() {
+    if (!installPrompt) {
+      setPwaInstallHint('In Safari, tap Share, then choose Add to Home Screen.');
+      return;
+    }
+    await installPrompt.prompt();
+    const choice = await installPrompt.userChoice;
+    if (choice.outcome === 'accepted') setPwaInstallHint('SONIC is being installed on this device.');
+    setInstallPrompt(null);
+  }
   const [resolution, setResolution] = useState('');
   const [fps, setFps] = useState('Any');
   const [formats, setFormats] = useState([]);
@@ -869,8 +917,17 @@ const Downloader = () => {
             <small>MEDIA EXTRACTION SYSTEM</small>
           </span>
         </a>
-        <div className="system-status"><span className="status-dot" /> LOCAL NODE <span className="status-divider">/</span> ONLINE</div>
+        <div className="topbar-actions">
+          {!isDesktop && !isPwaInstalled && (installPrompt || isAppleMobile) && (
+            <button type="button" className="pwa-install-button" onClick={installPwa}>
+              {isAppleMobile ? 'HOW TO INSTALL' : 'INSTALL APP'}
+            </button>
+          )}
+          <div className="system-status"><span className="status-dot" /> LOCAL NODE <span className="status-divider">/</span> ONLINE</div>
+        </div>
       </header>
+
+      {pwaInstallHint && <p className="pwa-install-hint" role="status">{pwaInstallHint}</p>}
 
       <main className="page-content">
         <section className="hero">
@@ -1290,6 +1347,26 @@ const Downloader = () => {
         <details className="workspace-panel settings-panel">
           <summary>SETTINGS & DESKTOP OPTIONS</summary>
           <div className="settings-grid">
+            <label htmlFor="mobile-api-token">PHONE API PAIRING CODE</label>
+            <div className="mobile-token-setting">
+              <input
+                id="mobile-api-token"
+                type="password"
+                value={browserApiToken}
+                onChange={event => {
+                  const value = event.target.value;
+                  setBrowserApiToken(value);
+                  try {
+                    if (value) window.localStorage.setItem('sonicApiToken', value);
+                    else window.localStorage.removeItem('sonicApiToken');
+                  } catch { /* Continue with the in-memory token if storage is unavailable. */ }
+                }}
+                autoComplete="off"
+                spellCheck="false"
+                placeholder="Only needed for phone access"
+              />
+              <small>Enter the temporary code shown by the mobile server terminal.</small>
+            </div>
             <label htmlFor="default-resolution">DEFAULT VIDEO QUALITY</label>
             <select id="default-resolution" value={preferences.defaultResolution} onChange={event => setPreferences(current => ({ ...current, defaultResolution: event.target.value }))}>
               <option value="480">480p</option>

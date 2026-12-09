@@ -195,6 +195,28 @@ Open **http://127.0.0.1:5173** after the API and frontend report that they are r
 
 </details>
 
+### Install SONIC on a phone over your home Wi-Fi
+
+SONIC can run as an installable PWA on Android and iPhone while the media engine stays on your Windows computer. Both devices must be on the same trusted Wi-Fi network. The local HTTPS certificate must be trusted by the phone before its browser will install the app or connect to the API.
+
+1. From the repository root, create a private local certificate authority and a server certificate for the computer's current Wi-Fi address:
+
+   ```powershell
+   npm run mobile:setup
+   ```
+
+2. Transfer **only** `.local-tls/sonic-mobile-ca.cer` to your phone using USB, AirDrop, or another trusted method. Install it as a trusted CA certificate in the phone's settings. On iPhone, after installing the profile, enable it under **Settings → General → About → Certificate Trust Settings**. Android settings labels vary by manufacturer; choose the option to install a CA certificate. Keep `.local-tls/sonic-mobile-ca.key.pem` private and on this computer.
+3. Start the production PWA and its protected local API:
+
+   ```powershell
+   npm run mobile:start
+   ```
+
+   The terminal prints the phone URL and a temporary API pairing code. Enter that code in **SETTINGS & DESKTOP OPTIONS → PHONE API PAIRING CODE** on the phone. The code changes every time mobile mode starts.
+4. Open the printed `https://<computer-wi-fi-address>:5173` link on your phone. On Android, choose **INSTALL APP** when offered. On iPhone, use Safari's **Share → Add to Home Screen**.
+
+Mobile mode binds the local services to the computer's Wi-Fi interfaces and protects API requests with the temporary pairing code. Use it only on a trusted network. If the computer's Wi-Fi address changes, run `npm run mobile:setup` again. Press **Ctrl+C** in the terminal to stop mobile mode.
+
 ## 🖥️ Desktop application
 
 The desktop app uses the same frontend and backend as the browser version, with native save dialogs and a small local file library.
