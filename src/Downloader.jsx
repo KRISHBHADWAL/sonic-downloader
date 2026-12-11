@@ -246,6 +246,17 @@ const Downloader = () => {
   }, []);
 
   useEffect(() => {
+    if (!isAndroidApp) return undefined;
+    const bridge = getAndroidBridge();
+    try { setInstalledAppVersion(bridge.getAppVersion()); } catch { setInstalledAppVersion(''); }
+    const handleAppUpdate = event => {
+      if (event.detail && typeof event.detail === 'object') setAppUpdateState(current => ({ ...current, ...event.detail }));
+    };
+    window.addEventListener('sonic-app-update', handleAppUpdate);
+    return () => window.removeEventListener('sonic-app-update', handleAppUpdate);
+  }, []);
+
+  useEffect(() => {
     if (!menuOpen) return undefined;
     const closeOnEscape = event => {
       if (event.key === 'Escape') setMenuOpen(false);
@@ -305,6 +316,8 @@ const Downloader = () => {
   const [queueNativeSaveOpen, setQueueNativeSaveOpen] = useState(false);
   const [loadingPlaylist, setLoadingPlaylist] = useState(false);
   const [engineUpdating, setEngineUpdating] = useState(false);
+  const [appUpdateState, setAppUpdateState] = useState({ type: 'idle', message: '', version: '' });
+  const [installedAppVersion, setInstalledAppVersion] = useState('');
   const [playlistInfo, setPlaylistInfo] = useState(null);
   const [playlistSelected, setPlaylistSelected] = useState([]);
   const queueRef = useRef(queue);
@@ -681,6 +694,26 @@ const Downloader = () => {
     } finally {
       setEngineUpdating(false);
     }
+  };
+
+  const checkForAppUpdate = () => {
+    const bridge = getAndroidBridge();
+    if (!bridge || typeof bridge.checkAppUpdate !== 'function') return;
+    setAppUpdateState({ type: 'check-start', message: 'Checking the latest SONIC release…', version: '' });
+    bridge.checkAppUpdate();
+  };
+
+  const downloadAppUpdate = () => {
+    const bridge = getAndroidBridge();
+    if (!bridge || typeof bridge.downloadAppUpdate !== 'function') return;
+    setAppUpdateState(current => ({ ...current, type: 'download-start', progress: 0, message: 'Downloading and verifying the update…' }));
+    bridge.downloadAppUpdate();
+  };
+
+  const installAppUpdate = () => {
+    const bridge = getAndroidBridge();
+    if (!bridge || typeof bridge.installAppUpdate !== 'function') return;
+    bridge.installAppUpdate();
   };
 
   const processQueue = async () => {
@@ -1813,6 +1846,36 @@ const Downloader = () => {
               <button id="android-engine-update" className="neon-button neon-button--primary" type="button" onClick={updateMediaEngine} disabled={engineUpdating}>
                 {engineUpdating ? 'CHECKING ENGINE…' : 'CHECK FOR ENGINE UPDATE'}
               </button>
+              <section className={'app-updater-card app-updater-card--' + appUpdateState.type} aria-label="SONIC app updater">
+                <div className="app-updater-heading">
+                  <div><span>SONIC APP UPDATER</span><small>Installed version {installedAppVersion || '—'}</small></div>
+                  <i aria-hidden="true">↻</i>
+                </div>
+                <p className="app-updater-message" role="status" aria-live="polite">
+                  {appUpdateState.message || 'Check GitHub for a verified SONIC update for this phone.'}
+                </p>
+                {appUpdateState.type === 'download-start' || appUpdateState.type === 'download-progress' ? (
+                  <div className="app-updater-progress" role="progressbar" aria-label="App update download progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow={appUpdateState.progress || 0}>
+                    <span style={{ width: (appUpdateState.progress || 0) + '%' }} />
+                    <small>{appUpdateState.progress || 0}%</small>
+                  </div>
+                ) : null}
+                {appUpdateState.version && <small className="app-updater-version">{appUpdateState.type === 'up-to-date' ? 'CURRENT' : 'LATEST'} / v{appUpdateState.version}</small>}
+                <div className="app-updater-actions">
+                  <button type="button" className="neon-button" onClick={checkForAppUpdate} disabled={['check-start', 'download-start', 'download-progress', 'install-start', 'install-confirmation'].includes(appUpdateState.type)}>
+                    {appUpdateState.type === 'check-start' ? 'CHECKING…' : 'CHECK FOR APP UPDATE'}
+                  </button>
+                  {['update-available'].includes(appUpdateState.type) || (appUpdateState.type === 'error' && appUpdateState.releaseUrl) ? (
+                    <button type="button" className="neon-button neon-button--primary" onClick={downloadAppUpdate}>DOWNLOAD UPDATE</button>
+                  ) : null}
+                  {['download-ready', 'install-permission-required', 'install-failed'].includes(appUpdateState.type) ? (
+                    <button type="button" className="neon-button neon-button--primary" onClick={installAppUpdate}>
+                      {appUpdateState.type === 'install-permission-required' ? 'CONTINUE INSTALL' : 'INSTALL UPDATE'}
+                    </button>
+                  ) : null}
+                </div>
+                <small className="app-updater-footnote">Downloads are checksum and signing key verified before Android opens its installer.</small>
+              </section>
             </>}
             <label htmlFor="default-resolution">DEFAULT VIDEO QUALITY</label>
             <select id="default-resolution" value={preferences.defaultResolution} onChange={event => setPreferences(current => ({ ...current, defaultResolution: event.target.value }))}>

@@ -4,8 +4,11 @@ import android.app.Activity
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.ContentValues
+import android.content.BroadcastReceiver
 import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -30,6 +33,15 @@ import java.net.URL
 class MainActivity : Activity() {
     private lateinit var webView: WebView
     private lateinit var api: LocalApiServer
+    private lateinit var appUpdater: AppUpdater
+    private var updateReceiverRegistered = false
+    private val updateResultReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            dispatchAppUpdateEvent(JSONObject()
+                .put("type", intent.getStringExtra(AppUpdateInstallReceiver.EXTRA_TYPE) ?: "install-failed")
+                .put("message", intent.getStringExtra(AppUpdateInstallReceiver.EXTRA_MESSAGE) ?: "Android installer status changed."))
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
@@ -54,6 +66,7 @@ class MainActivity : Activity() {
             finish(); return
         }
 
+        appUpdater = AppUpdater(this, ::dispatchAppUpdateEvent)
         webView = WebView(this).apply {
             setBackgroundColor(android.graphics.Color.rgb(9, 14, 24))
             settings.javaScriptEnabled = true
@@ -74,6 +87,23 @@ class MainActivity : Activity() {
             loadUrl("http://127.0.0.1:47631/")
         }
         setContentView(webView)
+        val updateFilter = IntentFilter(AppUpdateInstallReceiver.ACTION_UPDATE_RESULT)
+        if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(updateResultReceiver, updateFilter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            @Suppress("DEPRECATION")
+            registerReceiver(updateResultReceiver, updateFilter)
+        }
+        updateReceiverRegistered = true
+    }
+
+    private fun dispatchAppUpdateEvent(event: JSONObject) {
+        if (!::webView.isInitialized || isFinishing || isDestroyed) return
+        val serialized = JSONObject.quote(event.toString())
+        webView.evaluateJavascript(
+            "window.dispatchEvent(new CustomEvent('sonic-app-update', { detail: JSON.parse($serialized) }));",
+            null
+        )
     }
 
     private fun handleWebNavigation(uri: Uri?): Boolean {
@@ -91,12 +121,27 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        if (updateReceiverRegistered) unregisterReceiver(updateResultReceiver)
+        if (::appUpdater.isInitialized) appUpdater.close()
         if (::webView.isInitialized) webView.destroy()
         if (::api.isInitialized) api.stop()
         super.onDestroy()
     }
 
     private inner class AndroidDownloads(private val localApi: LocalApiServer) {
+        @JavascriptInterface
+        fun getAppVersion(): String = this@MainActivity.packageManager
+            .getPackageInfo(this@MainActivity.packageName, 0).versionName.orEmpty()
+
+        @JavascriptInterface
+        fun checkAppUpdate() = appUpdater.check()
+
+        @JavascriptInterface
+        fun downloadAppUpdate() = appUpdater.download()
+
+        @JavascriptInterface
+        fun installAppUpdate() = appUpdater.install()
+
         @JavascriptInterface
         fun getApiToken(): String = localApi.apiToken
 

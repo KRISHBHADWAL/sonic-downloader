@@ -2186,3 +2186,38 @@
 @media (prefers-reduced-motion: reduce) {
   .brand-wordmark, .brand-orbit, .menu-drawer > button i, .sonic-app--android .splash-mark-orbit { animation: none !important; }
 }
+.sonic-app--android .app-updater-card {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  padding: 17px;
+  border: 1px solid rgba(101, 242, 255, .2);
+  border-radius: 15px;
+  background: linear-gradient(135deg, rgba(10, 25, 43, .9), rgba(15, 14, 33, .85));
+  box-shadow: inset 0 1px rgba(255,255,255,.025), 0 10px 28px rgba(0,0,0,.16);
+}
+.sonic-app--android .app-updater-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.sonic-app--android .app-updater-heading > div { display: grid; gap: 5px; }
+.sonic-app--android .app-updater-heading span { color: #b6faff; font: 800 10px "SFMono-Regular", Consolas, monospace; letter-spacing: .14em; }
+.sonic-app--android .app-updater-heading small,
+.sonic-app--android .app-updater-footnote { color: #8498ae; font-size: 10px; line-height: 1.5; }
+.sonic-app--android .app-updater-heading i { display: grid; width: 34px; height: 34px; place-items: center; border: 1px solid rgba(101,242,255,.24); border-radius: 50%; color: #65f2ff; font: normal 22px system-ui; text-shadow: 0 0 12px rgba(101,242,255,.8); }
+.sonic-app--android .app-updater-card--check-start .app-updater-heading i,
+.sonic-app--android .app-updater-card--download-start .app-updater-heading i,
+.sonic-app--android .app-updater-card--download-progress .app-updater-heading i { animation: updater-spin 1.5s linear infinite; }
+.sonic-app--android .app-updater-message { margin: 0; color: #bdcadd; font-size: 12px; line-height: 1.55; }
+.sonic-app--android .app-updater-card--error .app-updater-message,
+.sonic-app--android .app-updater-card--install-failed .app-updater-message { color: #ff9fba; }
+.sonic-app--android .app-updater-version { color: #65f2ff; font: 700 9px "SFMono-Regular", Consolas, monospace; letter-spacing: .12em; }
+.sonic-app--android .app-updater-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); gap: 9px; }
+.sonic-app--android .app-updater-actions .neon-button { min-height: 43px; padding: 10px 12px; font-size: 9px; }
+.sonic-app--android .app-updater-progress { position: relative; height: 9px; overflow: hidden; border: 1px solid rgba(101,242,255,.14); border-radius: 99px; background: rgba(3,8,18,.72); }
+.sonic-app--android .app-updater-progress > span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #41d9e7, #8b8bff, #f16ad1); box-shadow: 0 0 14px rgba(101,242,255,.4); transition: width .2s ease-out; }
+.sonic-app--android .app-updater-progress small { position: absolute; inset: -2px 6px auto auto; color: #e9faff; font: 700 8px "SFMono-Regular", Consolas, monospace; text-shadow: 0 1px 5px #07101f; }
+.sonic-app--android .app-updater-footnote { margin-top: -3px; }
+@keyframes updater-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .sonic-app--android .app-updater-heading i { animation: none !important; }
+  .sonic-app--android .app-updater-progress > span { transition: none; }
+}
