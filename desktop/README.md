@@ -1,4 +1,4 @@
-# Sonic Downloader desktop app
+# SONIC — The Ultimate Manager desktop app
 
 The repository now includes a working Electron host for the same React interface used by the web app. The desktop app starts the existing Express API inside Electron, binds it to a random port on `127.0.0.1`, and stores working downloads under Electron's application data directory.
 
@@ -6,7 +6,7 @@ The repository now includes a working Electron host for the same React interface
 
 - Node.js 22.22.2 or newer
 - Python 3.11 or newer
-- yt-dlp installed in the Python environment used by Sonic Downloader
+- yt-dlp installed in the Python environment used by SONIC — The Ultimate Manager
 - Deno 2.3 or newer (recommended) or Node.js 22 or newer on PATH for full YouTube JavaScript challenge support
 - FFmpeg (optional; required for audio conversion, video remuxing, and subtitle embedding)
 

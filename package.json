@@ -6,7 +6,7 @@
     "node": ">=22.22.2"
   },
   "dependencies": {
-    "axios": "^1.7.2",
+    "axios": "^1.22.0",
     "bootstrap": "^5.3.3",
     "react": "^19.3.1",
     "react-bootstrap": "^2.10.4",
@@ -15,9 +15,9 @@
   "devDependencies": {
     "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.3.3",
-    "@vitejs/plugin-react": "^6.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
     "jsdom": "^31.0.1",
-    "vite": "^8.4.0",
+    "vite": "^8.4.1",
     "vitest": "^5.1.2"
   },
   "scripts": {
@@ -25,6 +25,9 @@
     "dev": "vite --host 127.0.0.1",
     "start:backend": "npm start --prefix backend",
     "start:all": "node scripts/start-all.cjs",
+    "mobile:setup": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/setup-mobile-cert.ps1",
+    "mobile:start": "npm run build && node scripts/start-mobile.cjs",
+    "mobile:android:assets": "npm run build && node scripts/sync-android-assets.cjs",
     "build": "vite build",
     "preview": "vite preview",
     "test": "vitest run src && node --test desktop/security.test.cjs desktop/runtime.test.cjs desktop/process.test.cjs desktop/library.test.cjs",
@@ -37,6 +40,6 @@
     "nanoid": "^3.3.20"
   },
   "main": "desktop/main.cjs",
-  "description": "A local-first video and SoundCloud downloader powered by yt-dlp.",
+  "description": "A cyberpunk command deck for video, music, file and torrent downloads, powered by yt-dlp.",
   "author": "KRISHBHADWAL"
 }

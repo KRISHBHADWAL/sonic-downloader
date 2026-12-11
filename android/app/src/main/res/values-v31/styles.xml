@@ -1,0 +1,8 @@
+<resources>
+    <style name="Theme.Sonic.Splash" parent="Theme.Sonic">
+        <item name="android:windowSplashScreenBackground">@color/sonic_night</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/avd_sonic_splash</item>
+        <item name="android:windowSplashScreenAnimationDuration">1400</item>
+        <item name="postSplashScreenTheme">@style/Theme.Sonic</item>
+    </style>
+</resources>

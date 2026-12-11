@@ -9,9 +9,9 @@ vi.mock('axios', () => ({
 afterEach(() => cleanup());
 
 describe('Sonic Downloader', () => {
-  it('renders the application heading', () => {
+  it('renders the SONIC home link', () => {
     render(<App />);
-    expect(screen.getByRole('heading', { name: /sonic/i })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /SONIC.*home/i })).toBeInTheDocument();
   });
 
   it('switches between video and SoundCloud music modes', () => {

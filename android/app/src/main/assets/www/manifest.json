@@ -1,0 +1,33 @@
+{
+  "id": "./",
+  "short_name": "SONIC",
+  "name": "SONIC — The Ultimate Manager",
+  "description": "SONIC — The Ultimate Manager. Video, music, direct downloads and torrents in one neon command deck.",
+  "icons": [
+    {
+      "src": "sonic-pwa-icon.svg",
+      "type": "image/svg+xml",
+      "sizes": "any",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "sonic-pwa-icon-192.png",
+      "type": "image/png",
+      "sizes": "192x192",
+      "purpose": "any"
+    },
+    {
+      "src": "sonic-pwa-icon-512.png",
+      "type": "image/png",
+      "sizes": "512x512",
+      "purpose": "any maskable"
+    }
+  ],
+  "start_url": ".",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "theme_color": "#090D19",
+  "background_color": "#090D19",
+  "categories": ["video", "music", "utilities"]
+}

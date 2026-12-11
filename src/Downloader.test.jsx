@@ -157,7 +157,7 @@ describe('SoundCloud music journey', () => {
       expect.objectContaining({
         method: 'POST',
         headers: expect.objectContaining({ Accept: 'text/event-stream' }),
-        body: JSON.stringify({ url: 'https://soundcloud.com/demo/demo-track' })
+        body: JSON.stringify({ url: 'https://soundcloud.com/demo/demo-track', source: 'original', audioFormat: 'mp3' })
       })
     );
     await waitFor(() => expect(openedUrls).toEqual([
@@ -165,12 +165,58 @@ describe('SoundCloud music journey', () => {
     ]));
   });
 
-  it('does not enable downloads when the uploader has not made the original file available', async () => {
+  it('saves available public SoundCloud audio when the original file is not offered', async () => {
+    const { openedUrls } = captureBrowserDownloads();
     axios.post.mockResolvedValueOnce({
       data: {
-        title: 'Stream-only track',
+        title: 'Public stream track',
         artist: 'Demo artist',
         downloadAvailable: false,
+        streamDownloadAvailable: true,
+        premiumOnly: false,
+        originalFormat: null
+      }
+    });
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(eventStreamResponse([
+      'event: progress\ndata: {"percent":100,"stage":"Converting SoundCloud audio"}',
+      'event: complete\ndata: {"downloadUrl":"/download/stream-ticket","filename":"public-track.mp3","expiresInSeconds":600}'
+    ])));
+
+    render(<Downloader />);
+    fireEvent.click(screen.getByRole('tab', { name: /music/i }));
+    fireEvent.change(screen.getByLabelText('SOUNDCLOUD TRACK OR SET URL'), {
+      target: { value: 'https://soundcloud.com/demo/public-stream-track' }
+    });
+    fireEvent.click(screen.getByRole('button', { name: /scan track/i }));
+
+    expect(await screen.findByText('Public stream track')).toBeInTheDocument();
+    const downloadButton = screen.getByRole('button', { name: /download public audio/i });
+    expect(downloadButton).toBeEnabled();
+    fireEvent.click(downloadButton);
+
+    expect(await screen.findByText(/your file is ready/i)).toBeInTheDocument();
+    expect(global.fetch).toHaveBeenCalledWith(
+      'http://127.0.0.1:4000/music-download',
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify({
+          url: 'https://soundcloud.com/demo/public-stream-track',
+          source: 'stream',
+          audioFormat: 'mp3'
+        })
+      })
+    );
+    await waitFor(() => expect(openedUrls).toEqual(['http://127.0.0.1:4000/download/stream-ticket']));
+  });
+
+  it('keeps premium and restricted SoundCloud tracks unavailable', async () => {
+    axios.post.mockResolvedValueOnce({
+      data: {
+        title: 'Premium-only track',
+        artist: 'Demo artist',
+        downloadAvailable: false,
+        streamDownloadAvailable: false,
+        premiumOnly: true,
         originalFormat: null
       }
     });
@@ -180,13 +226,13 @@ describe('SoundCloud music journey', () => {
     render(<Downloader />);
     fireEvent.click(screen.getByRole('tab', { name: /music/i }));
     fireEvent.change(screen.getByLabelText('SOUNDCLOUD TRACK OR SET URL'), {
-      target: { value: 'https://soundcloud.com/demo/stream-only-track' }
+      target: { value: 'https://soundcloud.com/demo/premium-only-track' }
     });
     fireEvent.click(screen.getByRole('button', { name: /scan track/i }));
 
-    expect(await screen.findByText('Stream-only track')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /download original/i })).toBeDisabled();
-    expect(screen.getByText(/stream-only/i)).toBeInTheDocument();
+    expect(await screen.findByText('Premium-only track')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /download public audio/i })).toBeDisabled();
+    expect(screen.getAllByText(/premium, private, or restricted/i).length).toBeGreaterThan(0);
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
@@ -354,7 +400,7 @@ describe('download workspace', () => {
 
     expect(await screen.findByText(/your file is ready/i)).toBeInTheDocument();
     await waitFor(() => expect(notification).toHaveBeenCalledWith({
-      title: 'Sonic Downloader',
+      title: 'SONIC — The Ultimate Manager',
       body: 'Your download is ready: notify-demo.mp4'
     }));
     expect(openedUrls).toEqual(['http://127.0.0.1:4000/download/notify-ticket']);

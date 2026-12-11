@@ -1,0 +1,9 @@
+<objectAnimator xmlns:android="http://schemas.android.com/apk/res/android"
+    android:duration="520"
+    android:interpolator="@android:interpolator/fast_out_slow_in"
+    android:propertyName="scaleX"
+    android:repeatCount="1"
+    android:repeatMode="reverse"
+    android:valueFrom="0.82"
+    android:valueTo="1.12"
+    android:valueType="floatType" />

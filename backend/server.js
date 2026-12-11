@@ -1,5 +1,6 @@
 const express = require('express');
 const { spawn, spawnSync } = require('child_process');
+const https = require('https');
 const { randomUUID, timingSafeEqual } = require('crypto');
 const cors = require('cors');
 const fs = require('fs');
@@ -42,9 +43,10 @@ const DOWNLOAD_RETENTION_MS = configuredRetentionHours === 0
     : DEFAULT_DOWNLOAD_RETENTION_HOURS * 60 * 60 * 1000;
 const DOWNLOAD_CLEANUP_INTERVAL_MS = 60 * 60 * 1000;
 const ALLOWED_HOSTS = (process.env.ALLOWED_VIDEO_HOSTS ||
-  'youtube.com,www.youtube.com,youtu.be,m.youtube.com,music.youtube.com,instagram.com,www.instagram.com,m.instagram.com,snapchat.com,www.snapchat.com,story.snapchat.com')
+  'youtube.com,www.youtube.com,youtu.be,m.youtube.com,music.youtube.com,instagram.com,www.instagram.com,m.instagram.com,snapchat.com,www.snapchat.com,story.snapchat.com,tiktok.com,www.tiktok.com,m.tiktok.com,vm.tiktok.com,vt.tiktok.com,x.com,www.x.com,mobile.x.com,twitter.com,www.twitter.com,mobile.twitter.com,t.co,pinterest.com,www.pinterest.com,m.pinterest.com,pin.it')
   .split(',').map(host => host.trim().toLowerCase()).filter(Boolean);
 const SOUNDCLOUD_HOSTS = new Set(['soundcloud.com', 'www.soundcloud.com', 'm.soundcloud.com']);
+const SOUNDCLOUD_SHORT_HOST = 'on.soundcloud.com';
 const YOUTUBE_HOSTS = new Set(['youtube.com', 'www.youtube.com', 'm.youtube.com', 'music.youtube.com', 'youtu.be']);
 const API_TOKEN = process.env.SONIC_API_TOKEN || '';
 
@@ -87,7 +89,13 @@ function createApiTokenMiddleware(token) {
 
 app.disable('x-powered-by');
 app.use(cors({ origin: process.env.CORS_ORIGIN || 'http://127.0.0.1:5173' }));
-app.use(createApiTokenMiddleware(API_TOKEN));
+const requireApiToken = createApiTokenMiddleware(API_TOKEN);
+app.use((req, res, next) => {
+  // The download ticket is a random, single-use capability so native browser
+  // attachment downloads do not need a custom header.
+  if (req.method === 'GET' && /^\/download\/[0-9a-f-]+$/i.test(req.path)) return next();
+  return requireApiToken(req, res, next);
+});
 app.use(express.json({ limit: '16kb' }));
 app.use(express.urlencoded({ extended: false, limit: '16kb' }));
 
@@ -100,7 +108,7 @@ function validateVideoUrl(value) {
 
   const hostname = parsed.hostname.toLowerCase().replace(/\.$/, '');
   if (!ALLOWED_HOSTS.includes(hostname)) {
-    return { error: 'Unsupported platform URL. Use YouTube, Instagram, or Snapchat.' };
+    return { error: 'Unsupported platform URL. Use YouTube, Instagram, Snapchat, TikTok, X/Twitter, or Pinterest.' };
   }
   return { url: parsed.toString() };
 }
@@ -127,6 +135,53 @@ function validateSoundCloudUrl(value) {
     return { error: 'Use an individual SoundCloud track URL. Playlists and profile pages are not supported.' };
   }
   return { url: parsed.toString() };
+}
+
+function validateSoundCloudShortLink(value) {
+  if (typeof value !== 'string' || value.length > MAX_URL_LENGTH) return { error: 'Enter a valid SoundCloud share link.' };
+  let parsed;
+  try { parsed = new URL(value); } catch { return { error: 'Enter a valid SoundCloud share link.' }; }
+  if (parsed.protocol !== 'https:' || parsed.hostname.toLowerCase() !== SOUNDCLOUD_SHORT_HOST ||
+      parsed.username || parsed.password || parsed.port ||
+      !/^\/[A-Za-z0-9_-]{6,128}\/?$/.test(parsed.pathname)) {
+    return { error: 'Enter a valid SoundCloud share link.' };
+  }
+  return { url: parsed.toString() };
+}
+
+async function resolveSoundCloudShortLink(value) {
+  let parsed;
+  try { parsed = new URL(value); } catch { return { url: value }; }
+  if (parsed.hostname.toLowerCase() !== SOUNDCLOUD_SHORT_HOST) return { url: value };
+
+  const shortLink = validateSoundCloudShortLink(value);
+  if (shortLink.error) return shortLink;
+  try {
+    const redirect = await new Promise((resolve, reject) => {
+      const request = https.request(shortLink.url, {
+        method: 'HEAD',
+        headers: { 'User-Agent': 'Mozilla/5.0 SONIC Downloader' },
+        timeout: 10000
+      }, response => {
+        response.resume();
+        resolve({ status: response.statusCode || 0, location: response.headers.location });
+      });
+      request.once('timeout', () => request.destroy(new Error('SoundCloud share link timed out.')));
+      request.once('error', reject);
+      request.end();
+    });
+    if (![301, 302, 303, 307, 308].includes(redirect.status) || typeof redirect.location !== 'string') {
+      return { error: 'SoundCloud did not return a track link for this share URL.' };
+    }
+    const destination = new URL(redirect.location, shortLink.url);
+    if (destination.protocol !== 'https:' || !SOUNDCLOUD_HOSTS.has(destination.hostname.toLowerCase()) ||
+        destination.username || destination.password || destination.port) {
+      return { error: 'This SoundCloud share link did not redirect to a supported SoundCloud page.' };
+    }
+    return { url: destination.toString() };
+  } catch {
+    return { error: 'Could not open this SoundCloud share link. Check your connection or paste the full track URL.' };
+  }
 }
 
 
@@ -225,6 +280,21 @@ function isSoundCloudOriginalDownloadAvailable(info) {
   return Boolean(info && Array.isArray(info.formats) && info.formats.some(format =>
     format && format.format_id === 'download'
   ));
+}
+
+function isSoundCloudPremium(info) {
+  if (!info) return false;
+  const availability = String(info.availability || '').toLowerCase();
+  const description = String(info.description || '');
+  const title = String(info.title || '');
+  return info.policy === 'BLOCK'
+    || ['premium_only', 'subscriber_only', 'needs_auth', 'private'].includes(availability)
+    || /\bgo\+(?:\s|$)|\b(?:premium\s+only|subscribers?\s+only|subscription\s+required)\b/i.test(title + ' ' + description);
+}
+
+function isSoundCloudStreamAvailable(info) {
+  if (!info || isSoundCloudPremium(info) || !Array.isArray(info.formats)) return false;
+  return info.formats.some(format => format && typeof format.acodec === 'string' && format.acodec !== 'none');
 }
 
 function getSoundCloudCookieArgs() {
@@ -593,8 +663,10 @@ app.post('/video-info', (req, res) => {
   );
 });
 
-app.post('/music-info', (req, res) => {
-  const checked = validateSoundCloudUrl(req.body && req.body.url);
+app.post('/music-info', async (req, res) => {
+  const resolved = await resolveSoundCloudShortLink(req.body && req.body.url);
+  if (resolved.error) return res.status(400).json({ error: resolved.error });
+  const checked = validateSoundCloudUrl(resolved.url);
   if (checked.error) return res.status(400).json({ error: checked.error });
 
   let cookieArgs;
@@ -617,6 +689,8 @@ app.post('/music-info', (req, res) => {
         thumbnail: info.thumbnail || null,
         permalink: info.webpage_url || checked.url,
         downloadAvailable: isSoundCloudOriginalDownloadAvailable(info),
+        streamDownloadAvailable: isSoundCloudStreamAvailable(info),
+        premiumOnly: isSoundCloudPremium(info),
         originalFormat: originalFormat
           ? { ext: originalFormat.ext || null, filesize: originalFormat.filesize || null }
           : null
@@ -625,13 +699,19 @@ app.post('/music-info', (req, res) => {
   );
 });
 
-app.post('/music-download', (req, res) => {
-  const checked = validateSoundCloudUrl(req.body && req.body.url);
+app.post('/music-download', async (req, res) => {
+  const resolved = await resolveSoundCloudShortLink(req.body && req.body.url);
+  if (resolved.error) return res.status(400).json({ error: resolved.error });
+  const checked = validateSoundCloudUrl(resolved.url);
   if (checked.error) return res.status(400).json({ error: checked.error });
 
   let cookieArgs;
   try { cookieArgs = getSoundCloudCookieArgs(); }
   catch (error) { return res.status(500).json({ error: error.message }); }
+
+  const source = req.body && req.body.source === 'stream' ? 'stream' : 'original';
+  const audioFormat = String((req.body && req.body.audioFormat) || 'mp3').toLowerCase();
+  if (!['mp3', 'm4a', 'opus'].includes(audioFormat)) return res.status(400).json({ error: 'Choose a supported audio format.' });
 
   res.status(200).set({
     'Content-Type': 'text/event-stream; charset=utf-8',
@@ -640,23 +720,33 @@ app.post('/music-download', (req, res) => {
     'X-Accel-Buffering': 'no'
   });
   if (typeof res.flushHeaders === 'function') res.flushHeaders();
-  sendSseEvent(res, 'progress', { percent: 0, stage: 'Checking SoundCloud download permission' });
+  sendSseEvent(res, 'progress', { percent: 0, stage: source === 'stream' ? 'Preparing available SoundCloud audio' : 'Checking SoundCloud download permission' });
 
-  runYtDlp([
+  const downloadArgs = [
     ...cookieArgs,
     '--no-playlist',
     '--no-warnings',
-    '--newline',
-    '--format', 'download',
+    '--newline'
+  ];
+  if (source === 'stream') {
+    downloadArgs.push('--extract-audio', '--audio-format', audioFormat, '--audio-quality', '0', '--embed-metadata', '--embed-thumbnail', '--format', 'bestaudio/best');
+  } else {
+    downloadArgs.push('--format', 'download');
+  }
+  downloadArgs.push(
     '--output', '%(title).150B [%(id)s].%(ext)s',
     '--print', 'after_move:SONIC_OUTPUT:%(filepath)s',
     checked.url
-  ], res, stdout => {
+  );
+
+  runYtDlp(downloadArgs, res, stdout => {
     return { downloadPath: parseYtDlpOutputPath(stdout) };
   }, {
     streamEvents: true,
-    progressStage: 'Downloading original audio',
-    failureMessage: 'SoundCloud did not provide an original downloadable file for this track. The uploader must enable downloads, and you may need to configure your own signed-in SoundCloud session.',
+    progressStage: source === 'stream' ? 'Downloading and converting SoundCloud audio' : 'Downloading original audio',
+    failureMessage: source === 'stream'
+      ? 'SoundCloud did not provide downloadable audio for this public track. Premium, private, or restricted tracks are not supported.'
+      : 'SoundCloud did not provide an original downloadable file for this track. The uploader must enable downloads, and you may need to configure your own signed-in SoundCloud session.',
     onProgress: progress => {
       sendSseEvent(res, 'progress', { percent: progress.percent, stage: progress.stage });
     }
@@ -664,9 +754,13 @@ app.post('/music-download', (req, res) => {
 });
 
 
-app.post('/playlist-info', (req, res) => {
+app.post('/playlist-info', async (req, res) => {
   const mode = req.body && req.body.mode;
-  const checked = validatePlaylistUrl(mode, req.body && req.body.url);
+  const resolved = mode === 'music'
+    ? await resolveSoundCloudShortLink(req.body && req.body.url)
+    : { url: req.body && req.body.url };
+  if (resolved.error) return res.status(400).json({ error: resolved.error });
+  const checked = validatePlaylistUrl(mode, resolved.url);
   if (checked.error) return res.status(400).json({ error: checked.error });
 
   let cookieArgs = [];
@@ -800,10 +894,16 @@ app.use((err, _req, res, _next) => {
 });
 
 if (require.main === module) {
-  app.listen(PORT, HOST, () => {
-    console.log('Sonic Downloader API listening on http://' + HOST + ':' + PORT);
+  const keyFile = process.env.SONIC_TLS_KEY_FILE;
+  const certificateFile = process.env.SONIC_TLS_CERT_FILE;
+  const server = keyFile && certificateFile
+    ? https.createServer({ key: fs.readFileSync(keyFile), cert: fs.readFileSync(certificateFile) }, app)
+    : app;
+  server.listen(PORT, HOST, () => {
+    const protocol = keyFile && certificateFile ? 'https' : 'http';
+    console.log('Sonic Downloader API listening on ' + protocol + '://' + HOST + ':' + PORT);
     startDownloadCleanup();
   });
 }
 
-module.exports = { app, getConfiguredPort, getConfiguredTimeout, startDownloadCleanup, getYtDlpJsRuntimeArgs, createApiTokenMiddleware, splitProgressLines, validateVideoUrl, validateSoundCloudUrl, validateSoundCloudPlaylistUrl, validatePlaylistUrl, normalizePlaylistEntries, validateVideoDownloadOptions, isSoundCloudOriginalDownloadAvailable, buildFormat, parseYtDlpProgress, parseYtDlpOutputPath, resolveDownloadFile, createDownloadTicket, cleanupExpiredDownloads, beginDownloadTransfer };
+module.exports = { app, getConfiguredPort, getConfiguredTimeout, startDownloadCleanup, getYtDlpJsRuntimeArgs, createApiTokenMiddleware, splitProgressLines, validateVideoUrl, validateSoundCloudUrl, validateSoundCloudPlaylistUrl, validatePlaylistUrl, normalizePlaylistEntries, validateVideoDownloadOptions, isSoundCloudOriginalDownloadAvailable, isSoundCloudStreamAvailable, isSoundCloudPremium, buildFormat, parseYtDlpProgress, parseYtDlpOutputPath, resolveDownloadFile, createDownloadTicket, cleanupExpiredDownloads, beginDownloadTransfer };

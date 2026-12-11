@@ -7,7 +7,22 @@ import './Downloader.css';
 function getDesktopBridge() {
   return typeof window !== 'undefined' ? window.sonicDesktop || null : null;
 }
-const DEFAULT_API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:4000';
+function getAndroidBridge() {
+  return typeof window !== 'undefined' ? window.sonicAndroidDownloads || null : null;
+}
+const isAndroidApp = Boolean(getAndroidBridge());
+const DEFAULT_API_BASE_URL = import.meta.env.VITE_API_BASE_URL || (() => {
+  if (isAndroidApp) return 'http://127.0.0.1:47631';
+  if (typeof window === 'undefined' || ['127.0.0.1', 'localhost'].includes(window.location.hostname)) {
+    return 'http://127.0.0.1:4000';
+  }
+  return window.location.protocol + '//' + window.location.hostname + ':4000';
+})();
+
+function readBrowserApiToken() {
+  try { return window.localStorage.getItem('sonicApiToken') || ''; }
+  catch { return ''; }
+}
 
 function awaitErrorMessage(error) {
   if (error && error.response && error.response.data && error.response.data.error) return error.response.data.error;
@@ -35,6 +50,12 @@ function notifyIfEnabled(enabled, title, body) {
     return;
   }
 
+  const android = getAndroidBridge();
+  if (android && typeof android.notify === 'function') {
+    try { android.notify(title, body); } catch { /* Notification errors do not affect a download. */ }
+    return;
+  }
+
   if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
     try {
       new Notification(title, { body });
@@ -57,6 +78,10 @@ function safeImageUrl(value) {
   } catch {
     return '';
   }
+}
+
+function isPlayableMediaFilename(value) {
+  return typeof value === 'string' && /\.(mp4|m4v|mov|webm|mkv|3gp|mp3|m4a|opus|ogg|oga|wav|aac|flac)$/i.test(value);
 }
 
 function formatBytes(bytes) {
@@ -161,14 +186,95 @@ const Downloader = () => {
   const [desktopLibrarySearch, setDesktopLibrarySearch] = useState('');
   const [desktopLibrarySort, setDesktopLibrarySort] = useState('newest');
   const isDesktop = typeof window !== 'undefined' && Boolean(window.sonicDesktop && window.sonicDesktop.isDesktop);
+  const [installPrompt, setInstallPrompt] = useState(null);
+  const [pwaInstallHint, setPwaInstallHint] = useState('');
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [activeSection, setActiveSection] = useState('home');
+  const [managedInput, setManagedInput] = useState('');
+  const [managedTasks, setManagedTasks] = useState([]);
+  const [torrentInput, setTorrentInput] = useState('');
+  const [torrentTasks, setTorrentTasks] = useState([]);
+  const [torrentMessage, setTorrentMessage] = useState('');
+  const [managedFilter, setManagedFilter] = useState('all');
+  const [managedSchedule, setManagedSchedule] = useState('');
+  const [managedMessage, setManagedMessage] = useState('');
+  const [launchSplashVisible, setLaunchSplashVisible] = useState(isAndroidApp);
+  const [launchSplashLeaving, setLaunchSplashLeaving] = useState(false);
+  const isAppleMobile = typeof navigator !== 'undefined' &&
+    (/iPhone|iPad|iPod/.test(navigator.userAgent) ||
+      (navigator.userAgent.includes('Macintosh') && navigator.maxTouchPoints > 1));
+  const isPwaInstalled = typeof window !== 'undefined' &&
+    ((typeof window.matchMedia === 'function' && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true);
   const [desktopApiToken, setDesktopApiToken] = useState('');
+  const [browserApiToken, setBrowserApiToken] = useState(readBrowserApiToken);
   const [desktopApiConfigReady, setDesktopApiConfigReady] = useState(!isDesktop);
   const [desktopApiConfigError, setDesktopApiConfigError] = useState('');
   const desktopBridge = getDesktopBridge();
   const API_BASE_URL = (desktopBridge && desktopBridge.apiBaseUrl) || DEFAULT_API_BASE_URL;
-  const API_HEADERS = desktopApiToken ? { 'X-Sonic-API-Token': desktopApiToken } : {};
+  const API_TOKEN_VALUE = desktopApiToken || browserApiToken;
+  const androidApiToken = isAndroidApp && typeof window.sonicAndroidDownloads.getApiToken === 'function'
+    ? window.sonicAndroidDownloads.getApiToken() : '';
+  const API_HEADERS = API_TOKEN_VALUE || androidApiToken
+    ? { 'X-Sonic-API-Token': API_TOKEN_VALUE || androidApiToken } : {};
   const desktopApiReady = !isDesktop || desktopApiConfigReady;
   const desktopBackendReady = !isDesktop || (desktopApiReady && Boolean(desktopRuntime && desktopRuntime.ready));
+
+  useEffect(() => {
+    if (isDesktop || typeof window === 'undefined') return undefined;
+    const handleInstallAvailable = event => {
+      event.preventDefault();
+      setInstallPrompt(event);
+    };
+    const handleInstalled = () => {
+      setInstallPrompt(null);
+      setPwaInstallHint('SONIC is installed on this device.');
+    };
+    window.addEventListener('beforeinstallprompt', handleInstallAvailable);
+    window.addEventListener('appinstalled', handleInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', handleInstallAvailable);
+      window.removeEventListener('appinstalled', handleInstalled);
+    };
+  }, [isDesktop]);
+
+  useEffect(() => {
+    if (!isAndroidApp) return undefined;
+    const reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const leaveTimer = window.setTimeout(() => setLaunchSplashLeaving(true), reducedMotion ? 100 : 1120);
+    const hideTimer = window.setTimeout(() => setLaunchSplashVisible(false), reducedMotion ? 180 : 1680);
+    return () => { window.clearTimeout(leaveTimer); window.clearTimeout(hideTimer); };
+  }, []);
+
+  useEffect(() => {
+    if (!isAndroidApp) return undefined;
+    const bridge = getAndroidBridge();
+    try { setInstalledAppVersion(bridge.getAppVersion()); } catch { setInstalledAppVersion(''); }
+    const handleAppUpdate = event => {
+      if (event.detail && typeof event.detail === 'object') setAppUpdateState(current => ({ ...current, ...event.detail }));
+    };
+    window.addEventListener('sonic-app-update', handleAppUpdate);
+    return () => window.removeEventListener('sonic-app-update', handleAppUpdate);
+  }, []);
+
+  useEffect(() => {
+    if (!menuOpen) return undefined;
+    const closeOnEscape = event => {
+      if (event.key === 'Escape') setMenuOpen(false);
+    };
+    window.addEventListener('keydown', closeOnEscape);
+    return () => window.removeEventListener('keydown', closeOnEscape);
+  }, [menuOpen]);
+
+  async function installPwa() {
+    if (!installPrompt) {
+      setPwaInstallHint('In Safari, tap Share, then choose Add to Home Screen.');
+      return;
+    }
+    await installPrompt.prompt();
+    const choice = await installPrompt.userChoice;
+    if (choice.outcome === 'accepted') setPwaInstallHint('SONIC is being installed on this device.');
+    setInstallPrompt(null);
+  }
   const [resolution, setResolution] = useState('');
   const [fps, setFps] = useState('Any');
   const [formats, setFormats] = useState([]);
@@ -184,6 +290,7 @@ const Downloader = () => {
   const [downloadStage, setDownloadStage] = useState('');
   const [showProgress, setShowProgress] = useState(false);
   const [downloadComplete, setDownloadComplete] = useState(false);
+  const [downloadFailed, setDownloadFailed] = useState(false);
   const [queueInput, setQueueInput] = useState('');
   const [queue, setQueue] = useState(() => {
     const stored = readStorage(STORAGE_KEYS.queue, []);
@@ -208,6 +315,9 @@ const Downloader = () => {
   const [queuePaused, setQueuePaused] = useState(false);
   const [queueNativeSaveOpen, setQueueNativeSaveOpen] = useState(false);
   const [loadingPlaylist, setLoadingPlaylist] = useState(false);
+  const [engineUpdating, setEngineUpdating] = useState(false);
+  const [appUpdateState, setAppUpdateState] = useState({ type: 'idle', message: '', version: '' });
+  const [installedAppVersion, setInstalledAppVersion] = useState('');
   const [playlistInfo, setPlaylistInfo] = useState(null);
   const [playlistSelected, setPlaylistSelected] = useState([]);
   const queueRef = useRef(queue);
@@ -221,6 +331,16 @@ const Downloader = () => {
   const playlistControllerRef = useRef(null);
 
   const refreshDesktopLibrary = async () => {
+    const android = getAndroidBridge();
+    if (android && typeof android.listSavedDownloads === 'function') {
+      try {
+        const items = JSON.parse(android.listSavedDownloads());
+        if (componentMountedRef.current) setDesktopLibrary(Array.isArray(items) ? items : []);
+      } catch {
+        if (componentMountedRef.current) setDesktopLibrary([]);
+      }
+      return;
+    }
     const bridge = typeof window !== 'undefined' ? window.sonicDesktop : null;
     if (!bridge || typeof bridge.listSavedDownloads !== 'function') return;
     try {
@@ -228,6 +348,17 @@ const Downloader = () => {
       if (componentMountedRef.current) setDesktopLibrary(Array.isArray(items) ? items : []);
     } catch {
       if (componentMountedRef.current) setDesktopLibrary([]);
+    }
+  };
+
+  const playSavedMedia = item => {
+    const android = getAndroidBridge();
+    if (!android || typeof android.playSavedDownload !== 'function') return;
+    try {
+      if (!android.playSavedDownload(item.id)) throw new Error('Sonic could not open this media file. Check that it is still saved in Downloads/Sonic.');
+    } catch (error) {
+      setVariant('warning');
+      setMessage(error && error.message ? error.message : 'Sonic could not play this file.');
     }
   };
 
@@ -309,6 +440,98 @@ const Downloader = () => {
     writeStorage(STORAGE_KEYS.queue, queue);
   }, [queue]);
 
+  const refreshManagedDownloads = () => {
+    const bridge = getAndroidBridge();
+    if (!bridge || typeof bridge.listManagedDownloads !== 'function') return;
+    try { setManagedTasks(JSON.parse(bridge.listManagedDownloads()) || []); }
+    catch { setManagedTasks([]); }
+  };
+
+  const refreshTorrents = () => {
+    const bridge = getAndroidBridge();
+    if (!bridge || typeof bridge.listTorrents !== 'function') return;
+    try { setTorrentTasks(JSON.parse(bridge.listTorrents()) || []); }
+    catch { setTorrentTasks([]); }
+  };
+
+  useEffect(() => {
+    if (!isAndroidApp || !['manager', 'torrent'].includes(activeSection)) return undefined;
+    refreshManagedDownloads();
+    refreshTorrents();
+    const timer = window.setInterval(() => { refreshManagedDownloads(); refreshTorrents(); }, 1000);
+    return () => window.clearInterval(timer);
+  }, [activeSection]);
+
+  const addManagedDownloads = () => {
+    const bridge = getAndroidBridge();
+    if (!bridge || typeof bridge.enqueueManagedDownload !== 'function') return;
+    const urls = [...new Set(managedInput.split(/[\r\n]+/).map(line => line.trim()).filter(Boolean))];
+    if (!urls.length) return;
+    if (urls.length > 40) {
+      setManagedMessage('Add up to 40 direct links at a time.');
+      return;
+    }
+    const bridgeForPermission = getAndroidBridge();
+    if (bridgeForPermission && typeof bridgeForPermission.requestNotifications === 'function') bridgeForPermission.requestNotifications();
+    const scheduledAt = managedSchedule ? new Date(managedSchedule).getTime() : 0;
+    let added = 0;
+    const errors = [];
+    urls.forEach(value => {
+      try {
+        const parsed = new URL(value);
+        if (!['http:', 'https:'].includes(parsed.protocol)) throw new Error('Only HTTP and HTTPS links are supported.');
+        const result = JSON.parse(bridge.enqueueManagedDownload(parsed.toString(), '', Number.isFinite(scheduledAt) ? scheduledAt : 0));
+        if (!result.ok) throw new Error(result.error || 'Could not add that link.');
+        added += 1;
+      } catch (error) { errors.push(error.message || 'Invalid link.'); }
+    });
+    setManagedInput('');
+    setManagedMessage(errors.length ? `${added} added · ${errors[0]}` : `${added} download${added === 1 ? '' : 's'} added to the separate file manager.`);
+    refreshManagedDownloads();
+  };
+
+  const pasteManagedLinks = () => {
+    const bridge = getAndroidBridge();
+    const clipboard = bridge && typeof bridge.readClipboard === 'function' ? bridge.readClipboard() : '';
+    if (!clipboard) {
+      setManagedMessage('There are no links in the clipboard.');
+      return;
+    }
+    setManagedInput(current => current ? current + '\\n' + clipboard : clipboard);
+  };
+
+  const manageDirectDownload = (id, action) => {
+    const bridge = getAndroidBridge();
+    if (!bridge || typeof bridge.controlManagedDownload !== 'function') return;
+    if (!bridge.controlManagedDownload(id, action)) setManagedMessage('Could not update that download.');
+    else setManagedMessage('Download ' + (action === 'remove' ? 'removed from the manager.' : action + ' requested.'));
+    window.setTimeout(refreshManagedDownloads, 180);
+  };
+
+  const addTorrent = () => {
+    const bridge = getAndroidBridge();
+    if (!bridge || typeof bridge.enqueueTorrent !== 'function') return;
+    const value = torrentInput.trim();
+    if (!value) return;
+    try {
+      const result = JSON.parse(bridge.enqueueTorrent(value));
+      if (!result.ok) throw new Error(result.error || 'Could not add that torrent.');
+      setTorrentInput('');
+      setTorrentMessage('Torrent added to the queue.');
+      refreshTorrents();
+    } catch (error) { setTorrentMessage(error.message || 'Enter a valid magnet or .torrent URL.'); }
+  };
+
+  const controlTorrent = (id, action) => {
+    const bridge = getAndroidBridge();
+    if (!bridge || typeof bridge.controlTorrent !== 'function' || !bridge.controlTorrent(id, action)) {
+      setTorrentMessage('Could not update that torrent.');
+      return;
+    }
+    setTorrentMessage(action === 'pause' ? 'Torrent paused.' : action === 'resume' ? 'Torrent resumed.' : action === 'cancel' ? 'Torrent cancelled.' : 'Torrent removed.');
+    window.setTimeout(refreshTorrents, 250);
+  };
+
   useEffect(() => {
     writeStorage(STORAGE_KEYS.history, history);
   }, [history]);
@@ -329,6 +552,7 @@ const Downloader = () => {
     setMessage('');
     setShowProgress(false);
     setDownloadComplete(false);
+    setDownloadFailed(false);
     setDownloadProgress(0);
     setDownloadStage('');
   };
@@ -370,6 +594,8 @@ const Downloader = () => {
   };
 
   const readClipboardText = async () => {
+    const android = getAndroidBridge();
+    if (android && typeof android.readClipboard === 'function') return android.readClipboard();
     const bridge = getDesktopBridge();
     if (bridge && typeof bridge.readClipboard === 'function') {
       return bridge.readClipboard();
@@ -448,6 +674,48 @@ const Downloader = () => {
     addQueueUrls(playlistSelected, playlistInfo.mode);
   };
 
+  const updateMediaEngine = async () => {
+    if (engineUpdating) return;
+    setEngineUpdating(true);
+    setVariant('info');
+    setMessage('Checking for a newer yt-dlp engine on this phone…');
+    try {
+      const response = await axios.post(API_BASE_URL + '/engine-update', {}, {
+        timeout: 600000,
+        headers: API_HEADERS
+      });
+      setVariant('success');
+      setMessage(response.data && response.data.updated
+        ? 'Media engine updated to ' + response.data.version + '.'
+        : 'Media engine is already current' + (response.data && response.data.version ? ' (' + response.data.version + ')' : '') + '.');
+    } catch (error) {
+      setVariant('danger');
+      setMessage(await errorMessage(error));
+    } finally {
+      setEngineUpdating(false);
+    }
+  };
+
+  const checkForAppUpdate = () => {
+    const bridge = getAndroidBridge();
+    if (!bridge || typeof bridge.checkAppUpdate !== 'function') return;
+    setAppUpdateState({ type: 'check-start', message: 'Checking the latest SONIC release…', version: '' });
+    bridge.checkAppUpdate();
+  };
+
+  const downloadAppUpdate = () => {
+    const bridge = getAndroidBridge();
+    if (!bridge || typeof bridge.downloadAppUpdate !== 'function') return;
+    setAppUpdateState(current => ({ ...current, type: 'download-start', progress: 0, message: 'Downloading and verifying the update…' }));
+    bridge.downloadAppUpdate();
+  };
+
+  const installAppUpdate = () => {
+    const bridge = getAndroidBridge();
+    if (!bridge || typeof bridge.installAppUpdate !== 'function') return;
+    bridge.installAppUpdate();
+  };
+
   const processQueue = async () => {
     if (queueRunningRef.current || !componentMountedRef.current || !desktopBackendReady) return;
     queuePausedRef.current = false;
@@ -477,15 +745,26 @@ const Downloader = () => {
             { url: next.url },
             { timeout: 120000, signal: controller.signal, headers: API_HEADERS }
           );
+          const itemTitle = infoResponse.data.title || infoResponse.data.artist || next.url;
+          const itemThumbnail = safeImageUrl(infoResponse.data.thumbnail);
+          updateQueue(current => current.map(item => item.id === next.id
+            ? { ...item, title: itemTitle, thumbnail: itemThumbnail }
+            : item));
           let endpoint;
           let payload;
 
           if (isTrack) {
-            if (!infoResponse.data.downloadAvailable) {
-              throw new Error('SoundCloud does not offer an original downloadable file for this track.');
+            if (!infoResponse.data.downloadAvailable && !infoResponse.data.streamDownloadAvailable) {
+              throw new Error(infoResponse.data.premiumOnly
+                ? 'This SoundCloud track is premium, private, or restricted and cannot be downloaded by Sonic.'
+                : 'SoundCloud did not provide a downloadable audio stream for this track.');
             }
             endpoint = '/music-download';
-            payload = { url: next.url };
+            payload = {
+              url: next.url,
+              source: infoResponse.data.downloadAvailable ? 'original' : 'stream',
+              audioFormat: preferences.audioFormat || 'mp3'
+            };
           } else {
             endpoint = '/download';
             if (preferences.outputType === 'audio') {
@@ -592,7 +871,7 @@ const Downloader = () => {
       if (componentMountedRef.current && (completedCount || failedCount)) {
         notifyIfEnabled(
           preferences.notifications,
-          'Sonic Downloader',
+          'SONIC — The Ultimate Manager',
           completedCount + ' completed · ' + failedCount + ' failed'
         );
       }
@@ -638,6 +917,13 @@ const Downloader = () => {
       setMessage('Native desktop notifications are enabled. Your operating system may control whether they are displayed.');
       return;
     }
+    if (isAndroidApp && window.sonicAndroidDownloads && typeof window.sonicAndroidDownloads.requestNotifications === 'function') {
+      window.sonicAndroidDownloads.requestNotifications();
+      setPreferences(current => ({ ...current, notifications: true }));
+      setVariant('info');
+      setMessage('Android notifications are enabled. Allow the permission prompt if Android displays one.');
+      return;
+    }
     if (typeof Notification === 'undefined') {
       setVariant('warning');
       setMessage('Desktop notifications are not supported by this browser.');
@@ -676,6 +962,7 @@ const Downloader = () => {
     setDownloadProgress(0);
     setShowProgress(false);
     setDownloadComplete(false);
+    setDownloadFailed(false);
     setMessage('');
 
     try {
@@ -690,7 +977,11 @@ const Downloader = () => {
           setMessage('Original track download is available.' + (extension ? ' Source format: ' + extension.toUpperCase() + '.' : ''));
         } else {
           setVariant('warning');
-          setMessage('Track found, but SoundCloud is not offering an original download for it. The uploader may have downloads disabled, or you may need to sign in.');
+          setMessage(response.data.streamDownloadAvailable
+            ? 'The original file is not available. Sonic can save the available public audio as ' + String(preferences.audioFormat || 'mp3').toUpperCase() + '.'
+            : response.data.premiumOnly
+              ? 'This SoundCloud track is premium, private, or restricted. Open SoundCloud to listen.'
+              : 'No downloadable audio is available for this track. Open SoundCloud to sign in or listen.');
         }
         return;
       }
@@ -745,26 +1036,36 @@ const Downloader = () => {
       setMessage('Fetch video information and select a resolution first.');
       return;
     }
-    if (mode === 'music' && (!url.trim() || !musicInfo || !musicInfo.downloadAvailable)) {
+    if (mode === 'music' && (!url.trim() || !musicInfo || (!musicInfo.downloadAvailable && !musicInfo.streamDownloadAvailable))) {
       setVariant('warning');
-      setMessage('An original SoundCloud download must be available before you can save this track.');
+      setMessage('This SoundCloud track does not have downloadable original or public audio.');
       return;
     }
 
     const controller = new AbortController();
     directDownloadControllerRef.current = controller;
     setLoadingDownload(true);
+    if (isAndroidApp) setActiveSection('progress');
     setShowProgress(true);
     setDownloadComplete(false);
+    setDownloadFailed(false);
     setDownloadProgress(0);
-    setDownloadStage(mode === 'music' ? 'Checking original download permission' : 'Connecting to platform');
+    setDownloadStage(mode === 'music'
+      ? musicInfo.downloadAvailable ? 'Preparing original SoundCloud audio' : 'Preparing available SoundCloud audio'
+      : 'Connecting to platform');
     setVariant('info');
-    setMessage(mode === 'music' ? 'Preparing the original SoundCloud file...' : 'Your download session is starting...');
+    setMessage(mode === 'music'
+      ? musicInfo.downloadAvailable ? 'Preparing the original SoundCloud file...' : 'Converting the available SoundCloud audio...'
+      : 'Your download session is starting...');
 
     try {
       const endpoint = mode === 'music' ? '/music-download' : '/download';
       const payload = mode === 'music'
-        ? { url: url.trim() }
+        ? {
+          url: url.trim(),
+          source: musicInfo.downloadAvailable ? 'original' : 'stream',
+          audioFormat: preferences.audioFormat || 'mp3'
+        }
         : preferences.outputType === 'audio'
           ? { url: url.trim(), mediaType: 'audio', audioFormat: preferences.audioFormat || 'mp3' }
           : { url: url.trim(), resolution, fps: fps === 'Any' ? null : fps };
@@ -822,17 +1123,17 @@ const Downloader = () => {
         downloadedAt: completedAt
       }, ...current.filter(item => item.url !== url.trim())].slice(0, 100));
       setDownloadProgress(100);
-      setDownloadStage(isDesktop ? 'File saved to your selected location' : 'File ready — browser download started');
+      setDownloadStage(isDesktop ? 'File saved to your selected location' : isAndroidApp ? 'File saved to Downloads/Sonic' : 'File ready — browser download started');
       setDownloadComplete(true);
       setVariant(delivery && delivery.libraryWarning ? 'warning' : 'success');
       setMessage(delivery && delivery.libraryWarning
         ? delivery.libraryWarning
         : isDesktop
           ? 'Your file was saved to the location you selected.'
-          : 'Your file is ready. Check your browser download manager for the transfer.');
+          : isAndroidApp ? 'Your file was saved to Downloads/Sonic on this phone.' : 'Your file is ready. Check your browser download manager for the transfer.');
       notifyIfEnabled(
         preferences.notifications,
-        'Sonic Downloader',
+        'SONIC — The Ultimate Manager',
         isDesktop
           ? 'Saved ' + (result.filename || 'your media file')
           : 'Your download is ready: ' + (result.filename || 'media file')
@@ -841,11 +1142,16 @@ const Downloader = () => {
       if (!componentMountedRef.current || controller.signal.aborted) return;
       if (error && error.code === 'DOWNLOAD_CANCELLED') {
         setVariant('info');
+        setDownloadProgress(0);
+        setDownloadFailed(false);
         setDownloadStage('Save cancelled');
         setMessage('Save cancelled. No file was saved.');
       } else {
         setVariant('danger');
-        setDownloadStage('Download preparation failed');
+        setDownloadProgress(0);
+        setDownloadComplete(false);
+        setDownloadFailed(true);
+        setDownloadStage('Download failed · ready to retry');
         setMessage(await errorMessage(error));
       }
     } finally {
@@ -854,32 +1160,118 @@ const Downloader = () => {
     }
   };
 
+  const navigateTo = (target, fallback = target) => {
+    setMenuOpen(false);
+    if (isAndroidApp) {
+      setActiveSection(target);
+      if (target === 'settings') {
+        const settings = document.getElementById('settings');
+        if (settings) settings.open = true;
+      }
+      return;
+    }
+    if (target === 'settings') {
+      const settings = document.getElementById('settings');
+      if (settings) settings.open = true;
+    }
+    requestAnimationFrame(() => {
+      const element = document.getElementById(target) || document.getElementById(fallback);
+      const reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      element?.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'start' });
+    });
+  };
+
+  const resetDownloadProgress = () => {
+    setShowProgress(false);
+    setDownloadProgress(0);
+    setDownloadStage('');
+    setDownloadComplete(false);
+    setDownloadFailed(false);
+    setMessage('');
+    setVariant('info');
+  };
+
   const isMusic = mode === 'music';
+  const musicCanDownload = Boolean(musicInfo && (musicInfo.downloadAvailable || musicInfo.streamDownloadAvailable));
 
   return (
-    <div className="sonic-app">
+    <div className={'sonic-app' + (isAndroidApp ? ' sonic-app--android sonic-app--view-' + activeSection : '')} data-active-section={activeSection}>
+      {launchSplashVisible && <div className={'launch-splash' + (launchSplashLeaving ? ' launch-splash--leaving' : '')} aria-hidden="true">
+        <div className="launch-splash-core">
+          <div className="launch-splash-emblem">
+            <span className="splash-mark-orbit" aria-hidden="true"><i /></span>
+            <img src="./sonic-symbol.svg" alt="" />
+          </div>
+          <strong>SONIC<span>THE ULTIMATE MANAGER</span></strong>
+          <small>THE ULTIMATE MANAGER / READY</small>
+          <div className="splash-loading-line"><i /></div>
+        </div>
+      </div>}
       <div className="ambient ambient--cyan" aria-hidden="true" />
       <div className="ambient ambient--violet" aria-hidden="true" />
 
       <header className="topbar">
-        <a className="brand" href="/" aria-label="Sonic Downloader home">
-          <span className="brand-mark">S<span>⚡</span></span>
-          <span className="brand-copy">
-            <strong>SONIC<span>DOWNLOADER</span></strong>
-            <small>MEDIA EXTRACTION SYSTEM</small>
-          </span>
+        <a className="brand" href="/" aria-label="SONIC — The Ultimate Manager home">
+          <img className="brand-wordmark" src="./sonic-wordmark.svg" alt="SONIC — The Ultimate Manager" />
+          <span className="brand-orbit" aria-hidden="true"><i /></span>
         </a>
-        <div className="system-status"><span className="status-dot" /> LOCAL NODE <span className="status-divider">/</span> ONLINE</div>
+        <div className="topbar-actions">
+          {!isDesktop && !isPwaInstalled && (installPrompt || isAppleMobile) && (
+            <button type="button" className="pwa-install-button" onClick={installPwa}>
+              {isAppleMobile ? 'HOW TO INSTALL' : 'INSTALL APP'}
+            </button>
+          )}
+          <div className="system-status"><span className="status-dot" /> LOCAL NODE <span className="status-divider">/</span> ONLINE</div>
+          <button
+            className={'menu-toggle' + (menuOpen ? ' menu-toggle--open' : '')}
+            type="button"
+            aria-label={menuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+            aria-expanded={menuOpen}
+            aria-controls="sonic-navigation"
+            onClick={() => setMenuOpen(open => !open)}
+          >
+            <span /><span /><span />
+          </button>
+        </div>
+        {menuOpen && <button className="menu-backdrop" type="button" aria-label="Close navigation menu" onClick={() => setMenuOpen(false)} />}
+        <nav id="sonic-navigation" className={'menu-drawer' + (menuOpen ? ' menu-drawer--open' : '')} aria-label="Main navigation" aria-hidden={!menuOpen}>
+          <span className="menu-eyebrow">COMMAND DECK / JUMP TO</span>
+          <button type="button" aria-current={activeSection === 'home' ? 'page' : undefined} onClick={() => navigateTo('home')}>01 <span>HOME</span><i>⌂</i></button>
+          <button type="button" aria-current={activeSection === 'source' ? 'page' : undefined} onClick={() => navigateTo('source')}>02 <span>DOWNLOAD</span><i>↓</i></button>
+          <button type="button" aria-current={activeSection === 'progress' ? 'page' : undefined} onClick={() => navigateTo('progress', 'source')}>03 <span>PROGRESS</span><i>◌</i></button>
+          <button type="button" aria-current={activeSection === 'queue' ? 'page' : undefined} onClick={() => navigateTo('queue')}>04 <span>QUEUE</span><i>≋</i></button>
+          <button type="button" aria-current={activeSection === 'downloads' ? 'page' : undefined} onClick={() => navigateTo('downloads')}>05 <span>LIBRARY</span><i>▣</i></button>
+          {isAndroidApp && <button type="button" aria-current={activeSection === 'manager' ? 'page' : undefined} onClick={() => navigateTo('manager')}>06 <span>DOWNLOAD MANAGER</span><i>⇩</i></button>}
+          {isAndroidApp && <button type="button" aria-current={activeSection === 'torrent' ? 'page' : undefined} onClick={() => navigateTo('torrent')}>07 <span>TORRENT MANAGER</span><i>◈</i></button>}
+          <button type="button" aria-current={activeSection === 'settings' ? 'page' : undefined} onClick={() => navigateTo('settings')}>08 <span>SETTINGS</span><i>⚙</i></button>
+        </nav>
       </header>
 
+      {pwaInstallHint && <p className="pwa-install-hint" role="status">{pwaInstallHint}</p>}
+
       <main className="page-content">
-        <section className="hero">
-          <div className="eyebrow"><span className="eyebrow-line" /> ONE TOOL. TWO MODES. <span className="eyebrow-index">SYS // 001</span></div>
-          <h1>MOVE AT THE SPEED<br /><span>OF SONIC.</span></h1>
-          <p className="hero-copy">Video when you need it. SoundCloud music when you feel it.<br className="desktop-break" /> One workspace, tuned for the digital night.</p>
+        <section className="hero" id="home">
+          <div className="eyebrow"><span className="eyebrow-line" /> YOUR ALL-IN-ONE DOWNLOAD COMMAND DECK <span className="eyebrow-index">SYS // 001</span></div>
+          <h1>OWN YOUR<br /><span>MEDIA FLOW.</span></h1>
+          <p className="hero-copy">Meet SONIC — The Ultimate Manager. Video, music, browser-captured files, torrents and playback in one cyberpunk workspace.</p>
+          {isAndroidApp && <div className="home-console">
+            <div className="home-console-orbit" aria-hidden="true"><span /><span /><b>SONIC</b></div>
+            <div className="home-console-copy"><span className="panel-kicker">SONIC CORE / READY</span><strong>All your downloads, under control.</strong><small>{queue.filter(item => item.status === 'queued').length} in queue <i>·</i> {history.length} recent downloads</small></div>
+            <button type="button" className="neon-button neon-button--primary" onClick={() => navigateTo('source')}>OPEN DOWNLOAD DECK <span aria-hidden="true">↗</span></button>
+          </div>}
+          <div className="home-support" aria-label="Support and project links">
+            <a href="https://github.com/KRISHBHADWAL/sonic-downloader"><span className="support-icon" aria-hidden="true">⌘</span><span><strong>SONIC ON GITHUB</strong><small>Explore the code · star the project</small></span><i aria-hidden="true">↗</i></a>
+            <a href="https://github.com/KRISHBHADWAL/sonic-downloader/issues/new"><span className="support-icon support-icon--pink" aria-hidden="true">✦</span><span><strong>SUPPORT &amp; FEEDBACK</strong><small>Report a problem or suggest an improvement</small></span><i aria-hidden="true">↗</i></a>
+          </div>
         </section>
 
-        <section className="download-panel" aria-label="Sonic Downloader">
+        {isAndroidApp && activeSection !== 'home' && <div className="mobile-section-ribbon" key={activeSection}>
+          <span className="mobile-ribbon-mark"><i /></span>
+          <div><small>SONIC / WORKSPACE</small><strong>{({ source: 'DOWNLOAD', progress: 'LIVE PROGRESS', queue: 'QUEUE MANAGER', downloads: 'YOUR LIBRARY', manager: 'DOWNLOAD MANAGER', torrent: 'TORRENT MANAGER', settings: 'SYSTEM SETTINGS' })[activeSection] || 'WORKSPACE'}</strong></div>
+          <span className="ribbon-index">{({ source: '02', progress: '03', queue: '04', downloads: '05', manager: '06', torrent: '07', settings: '08' })[activeSection]}</span>
+        </div>}
+
+        <section className="download-panel" id="source" aria-label="SONIC download workspace">
           <div className="panel-header">
             <div><span className="panel-kicker">01 / SOURCE INPUT</span><h2>{isMusic ? 'Find your sound' : 'Start your download'}</h2></div>
             <span className="panel-chip"><span /> {isMusic ? 'SOUNDCLOUD MODE' : 'VIDEO MODE'}</span>
@@ -896,7 +1288,7 @@ const Downloader = () => {
                 disabled={loadingDownload}
               >
                 <span className="mode-icon" aria-hidden="true">▶</span>
-                <span><strong>VIDEO</strong><small>YT · INSTA · SNAP</small></span>
+                <span><strong>VIDEO</strong><small>PUBLIC VIDEO SOURCES</small></span>
               </button>
               <button
                 className={'mode-option' + (isMusic ? ' mode-option--active mode-option--music' : '')}
@@ -910,7 +1302,7 @@ const Downloader = () => {
                 <span><strong>MUSIC</strong><small>SOUNDCLOUD</small></span>
               </button>
             </div>
-            <span className="mode-caption">{isMusic ? 'ORIGINAL TRACK FILES' : 'VIDEO FORMAT CONTROL'}</span>
+            <span className="mode-caption">{isMusic ? 'ORIGINAL FILE OR PUBLIC AUDIO' : 'VIDEO FORMAT CONTROL'}</span>
           </div>
 
           <form onSubmit={fetchMediaInfo} className="source-form">
@@ -935,8 +1327,8 @@ const Downloader = () => {
             <div className="field-action-row">
               <button className="text-button" type="button" onClick={pasteCurrentUrl} disabled={loadingDownload}>PASTE FROM CLIPBOARD</button>
               <span className="field-hint">{isMusic
-                ? 'SOUNDCLOUD INDIVIDUAL TRACKS · ORIGINAL DOWNLOADS ONLY'
-                : 'SUPPORTED SOURCES: YOUTUBE · INSTAGRAM · SNAPCHAT'}</span>
+                ? 'SOUNDCLOUD TRACKS · ORIGINAL OR AVAILABLE PUBLIC AUDIO'
+                : 'SUPPORTED SOURCES: YOUTUBE · INSTAGRAM · SNAPCHAT · TIKTOK · X · PINTEREST'}</span>
             </div>
           </form>
           <div className="playlist-import-row">
@@ -1013,14 +1405,14 @@ const Downloader = () => {
                 ))}
               </div>
               {playlistInfo.truncated && <p className="workspace-note">The import is limited to the first 200 items. Split a larger playlist into smaller sections.</p>}
-              {playlistInfo.mode === 'music' && <p className="workspace-note">Each SoundCloud track is checked separately. Tracks without an original download remain unavailable and will be marked as failed in the queue.</p>}
+              {playlistInfo.mode === 'music' && <p className="workspace-note">Each SoundCloud track is checked separately. Available public audio can be saved; premium, private, or restricted tracks remain unavailable.</p>}
               <button type="button" className="neon-button neon-button--primary" onClick={addSelectedPlaylist} disabled={!playlistSelected.length}>ADD SELECTED TO QUEUE</button>
             </section>
           )}
 
           {isMusic && musicInfo && (
             <section className="music-result" aria-label="SoundCloud track information">
-              <div className="section-divider"><span>02 / TRACK INTELLIGENCE</span><span className={musicInfo.downloadAvailable ? 'ready-indicator' : 'restricted-indicator'}>{musicInfo.downloadAvailable ? 'ORIGINAL FILE READY' : 'DOWNLOAD NOT ENABLED'}</span></div>
+              <div className="section-divider"><span>02 / TRACK INTELLIGENCE</span><span className={musicCanDownload ? 'ready-indicator' : 'restricted-indicator'}>{musicInfo.downloadAvailable ? 'ORIGINAL FILE READY' : musicInfo.streamDownloadAvailable ? 'PUBLIC AUDIO READY' : 'DOWNLOAD UNAVAILABLE'}</span></div>
               <div className="track-card">
                 {musicInfo.thumbnail
                   ? <img className="track-artwork" src={musicInfo.thumbnail} alt="" loading="lazy" />
@@ -1034,22 +1426,32 @@ const Downloader = () => {
                     {musicInfo.originalFormat && musicInfo.originalFormat.ext && <span>{musicInfo.originalFormat.ext.toUpperCase()} ORIGINAL</span>}
                     {musicInfo.originalFormat && musicInfo.originalFormat.filesize && <span>{(musicInfo.originalFormat.filesize / (1024 * 1024)).toFixed(1)} MB</span>}
                   </div>
-                  <a className="soundcloud-link" href={musicInfo.permalink || url} target="_blank" rel="noreferrer">OPEN ON SOUNDCLOUD ↗</a>
+                  <a className="soundcloud-link" href={musicInfo.permalink || url} target={isAndroidApp ? undefined : '_blank'} rel="noreferrer">
+                    {musicInfo.downloadAvailable ? 'OPEN ON SOUNDCLOUD' : 'SIGN IN / STREAM ON SOUNDCLOUD'} ↗
+                  </a>
                 </div>
-                <div className={'track-permission' + (musicInfo.downloadAvailable ? ' track-permission--yes' : '')} aria-label={musicInfo.downloadAvailable ? 'Download permitted' : 'Download not available'}>
-                  <span>{musicInfo.downloadAvailable ? '✓' : '×'}</span>
-                  <small>{musicInfo.downloadAvailable ? 'DOWNLOAD\nAVAILABLE' : 'STREAM\nONLY'}</small>
+                <div className={'track-permission' + (musicCanDownload ? ' track-permission--yes' : '')} aria-label={musicInfo.downloadAvailable ? 'Original download available' : musicInfo.streamDownloadAvailable ? 'Public audio available' : 'Download not available'}>
+                  <span>{musicCanDownload ? '✓' : '×'}</span>
+                  <small>{musicInfo.downloadAvailable ? 'ORIGINAL\nFILE' : musicInfo.streamDownloadAvailable ? 'PUBLIC\nAUDIO' : musicInfo.premiumOnly ? 'RESTRICTED' : 'UNAVAILABLE'}</small>
                 </div>
               </div>
               <div className="music-action-row">
-                <div className="music-policy-note">Only SoundCloud's original downloadable files are offered. Set imports queue individual tracks, and each track must be downloadable. No stream capture.</div>
+                <div className="music-policy-note">
+                  {musicInfo.downloadAvailable
+                    ? "The uploader has enabled the original file, so Sonic will save that source file."
+                    : musicInfo.streamDownloadAvailable
+                      ? "No original file is offered. Sonic can save the available audio stream as " + String(preferences.audioFormat || 'mp3').toUpperCase() + ". Only save tracks you have permission to keep."
+                      : musicInfo.premiumOnly
+                        ? "This track is premium, private, or restricted. Sign in or listen in SoundCloud; Sonic cannot save it."
+                        : "Open SoundCloud to sign in or stream. This track has no audio available for Sonic to save."}
+                </div>
                 <button
                   className="neon-button neon-button--music"
                   type="button"
                   onClick={startDownload}
-                  disabled={!musicInfo.downloadAvailable || loadingDownload || loadingInfo || !desktopBackendReady}
+                  disabled={!musicCanDownload || loadingDownload || loadingInfo || !desktopBackendReady}
                 >
-                  {loadingDownload ? <><span className="button-spinner" /> PREPARING</> : <><span aria-hidden="true">↓</span> DOWNLOAD ORIGINAL</>}
+                  {loadingDownload ? <><span className="button-spinner" /> PREPARING</> : <><span aria-hidden="true">↓</span> {musicInfo.downloadAvailable ? 'DOWNLOAD ORIGINAL' : 'DOWNLOAD PUBLIC AUDIO'}</>}
                 </button>
               </div>
             </section>
@@ -1099,9 +1501,9 @@ const Downloader = () => {
           )}
 
           {showProgress && (
-            <section className={'progress-panel' + (downloadComplete ? ' progress-panel--complete' : '')} aria-label="Download progress">
+            <section id="progress" className={'progress-panel' + (downloadComplete ? ' progress-panel--complete' : '') + (downloadFailed ? ' progress-panel--failed' : '')} aria-label="Download progress">
               <div className="progress-topline">
-                <div><span className="panel-kicker">03 / DOWNLOAD PIPELINE</span><h3>{loadingDownload ? (isMusic ? 'Preparing your track' : 'Preparing your media') : downloadComplete ? 'Ready to roll' : 'Download status'}</h3></div>
+                <div><span className="panel-kicker">03 / DOWNLOAD PIPELINE</span><h3>{loadingDownload ? (isMusic ? 'Preparing your track' : 'Preparing your media') : downloadComplete ? 'Ready to roll' : downloadFailed ? 'Download needs attention' : 'Download status'}</h3></div>
                 <strong className="progress-value">{downloadProgress}<span>%</span></strong>
               </div>
               <div
@@ -1118,14 +1520,109 @@ const Downloader = () => {
               <div className="progress-caption">
                 <span className="progress-pulse" />
                 <span>{downloadStage || 'Waiting for media engine'}</span>
-                <span className="progress-live">{loadingDownload ? 'LIVE' : downloadComplete ? 'COMPLETE' : 'IDLE'}</span>
+                <span className="progress-live">{loadingDownload ? 'LIVE' : downloadComplete ? 'COMPLETE' : downloadFailed ? 'RETRY READY' : 'IDLE'}</span>
               </div>
-              <p className="progress-footnote">Live yt-dlp preparation progress. Your browser manages the final file transfer.</p>
+              {(downloadFailed || downloadComplete) && <div className="progress-actions">
+                {downloadFailed && <button className="text-button" type="button" onClick={() => startDownload({ preventDefault() {} })}>RETRY DOWNLOAD</button>}
+                {downloadFailed && !isMusic && <button className="text-button" type="button" onClick={() => fetchMediaInfo({ preventDefault() {} })}>REFRESH LINK DATA</button>}
+                <button className="text-button" type="button" onClick={resetDownloadProgress}>RESET PROGRESS</button>
+              </div>}
+      <p className="progress-footnote">{isAndroidApp ? 'Live on-device yt-dlp progress. Files are saved to Downloads/Sonic.' : 'Live yt-dlp preparation progress. Your browser manages the final file transfer.'}</p>
             </section>
           )}
+          {!showProgress && isAndroidApp && <section id="progress" className="progress-empty-panel" aria-label="Download progress">
+            <div className="empty-progress-orbit" aria-hidden="true"><span /><i>◌</i></div>
+            <span className="panel-kicker">PIPELINE STANDING BY</span>
+            <h2>No active download</h2>
+            <p>Your live progress and recovery controls will appear here when a download starts.</p>
+            <button type="button" className="neon-button neon-button--primary" onClick={() => navigateTo('source')}>CHOOSE A VIDEO <span aria-hidden="true">↗</span></button>
+          </section>}
         </section>
 
-        <section className="workspace-panel" aria-label="Download queue">
+        {isAndroidApp && <section className="workspace-panel torrent-manager-panel" id="torrent" aria-label="Torrent manager">
+          <div className="workspace-heading"><div><span className="panel-kicker">07 / PEER TO PEER</span><h2>Torrent manager</h2></div><span className="panel-chip">{torrentTasks.filter(task => ['queued', 'downloading', 'paused'].includes(task.status)).length} ACTIVE</span></div>
+          <p className="workspace-note">Add a magnet link or torrent file URL. Transfers run on this device and completed files are saved under Downloads/Sonic.</p>
+          <label className="workspace-label" htmlFor="torrent-source">TORRENT / MAGNET LINK</label>
+          <div className="workspace-actions">
+            <input id="torrent-source" className="managed-torrent-input" value={torrentInput} onChange={event => setTorrentInput(event.target.value)} placeholder="magnet:?xt=urn:btih:… or https://…/file.torrent" autoCapitalize="off" autoCorrect="off" />
+            <button type="button" className="text-button" onClick={addTorrent} disabled={!torrentInput.trim()}>ADD TORRENT</button>
+          </div>
+          {torrentMessage && <p className="managed-download-message" role="status" aria-live="polite">{torrentMessage}</p>}
+          <div className="managed-download-list managed-torrent-list">
+            {torrentTasks.map(task => <article className="managed-download-card" key={task.id}>
+              <div className="managed-download-summary"><span className={'queue-status queue-status--' + task.status}>{task.status.toUpperCase()}</span><strong>{task.name}</strong><small>TORRENT · {task.progress}%</small>{task.error && <small className="queue-error">{task.error}</small>}</div>
+              {['downloading', 'paused'].includes(task.status) && <div className="managed-download-progress" role="progressbar" aria-label={'Torrent progress for ' + task.name} aria-valuemin="0" aria-valuemax="100" aria-valuenow={task.progress}><span style={{ width: task.progress + '%' }} /></div>}
+              <div className="managed-download-actions">
+                {task.status === 'downloading' && <button type="button" className="text-button" onClick={() => controlTorrent(task.id, 'pause')}>Ⅱ PAUSE</button>}
+                {task.status === 'paused' && <button type="button" className="text-button" onClick={() => controlTorrent(task.id, 'resume')}>▶ RESUME</button>}
+                {['failed', 'cancelled'].includes(task.status) && <button type="button" className="text-button" onClick={() => controlTorrent(task.id, 'resume')}>RETRY</button>}
+                {['downloading', 'paused', 'queued'].includes(task.status) && <button type="button" className="text-button queue-error" onClick={() => controlTorrent(task.id, 'cancel')}>CANCEL</button>}
+                {['completed', 'failed', 'cancelled'].includes(task.status) && <button type="button" className="text-button" onClick={() => controlTorrent(task.id, 'remove')}>REMOVE</button>}
+              </div>
+            </article>)}
+            {!torrentTasks.length && <p className="workspace-empty">Magnet links and torrent files appear here. Downloads save under Downloads/Sonic.</p>}
+          </div>
+        </section>}
+
+        {isAndroidApp && <section className="workspace-panel direct-manager-panel" id="manager" aria-label="Direct file download manager">
+          <div className="workspace-heading"><div><span className="panel-kicker">06 / DIRECT FILE TRANSFERS</span><h2>Download manager</h2></div><span className="panel-chip">{managedTasks.filter(task => ['queued', 'downloading', 'scheduled'].includes(task.status)).length} ACTIVE</span></div>
+          <p className="workspace-note">Manage direct file links separately from media downloads. Transfers run in the background, can resume when the server supports byte ranges, and save to Downloads/Sonic.</p>
+          <div className="workspace-actions"><button type="button" className="neon-button neon-button--primary" onClick={() => getAndroidBridge()?.openDownloadBrowser?.('')}>OPEN DOWNLOAD BROWSER ↗</button></div>
+          <label className="workspace-label" htmlFor="managed-download-urls">DIRECT FILE LINKS · ONE PER LINE</label>
+          <textarea
+            id="managed-download-urls"
+            className="batch-input"
+            value={managedInput}
+            onChange={event => setManagedInput(event.target.value)}
+            placeholder="https://example.com/archive.zip"
+            rows={3}
+            autoCapitalize="off"
+            autoCorrect="off"
+          />
+          <div className="managed-download-options">
+            <label htmlFor="managed-download-schedule">START LATER <span>OPTIONAL</span></label>
+            <input id="managed-download-schedule" type="datetime-local" value={managedSchedule} onChange={event => setManagedSchedule(event.target.value)} />
+          </div>
+          <div className="workspace-actions">
+            <button type="button" className="text-button" onClick={pasteManagedLinks}>PASTE LINKS</button>
+            <button type="button" className="neon-button neon-button--primary" onClick={addManagedDownloads} disabled={!managedInput.trim()}>ADD DOWNLOADS</button>
+          </div>
+          {managedMessage && <p className="managed-download-message" role="status" aria-live="polite">{managedMessage}</p>}
+          <div className="managed-download-toolbar">
+            <label className="workspace-label" htmlFor="managed-download-filter">FILTER FILES</label>
+            <select id="managed-download-filter" value={managedFilter} onChange={event => setManagedFilter(event.target.value)}>
+              {['all', 'downloading', 'queued', 'scheduled', 'completed', 'failed', 'audio', 'video', 'images', 'documents', 'archives', 'other'].map(category => <option key={category} value={category}>{category === 'all' ? 'All downloads' : category[0].toUpperCase() + category.slice(1)}</option>)}
+            </select>
+            <button type="button" className="text-button" onClick={() => managedTasks.filter(task => task.status === 'completed').forEach(task => manageDirectDownload(task.id, 'remove'))}>CLEAR FINISHED</button>
+          </div>
+          <div className="managed-download-list">
+            {managedTasks.filter(task => managedFilter === 'all' || task.status === managedFilter || task.category === managedFilter).map(task => {
+              const percent = task.total > 0 ? Math.min(100, Math.round(task.bytes * 100 / task.total)) : 0;
+              return <article className="managed-download-card" key={task.id}>
+                <div className="managed-download-summary">
+                  <span className={'queue-status queue-status--' + task.status}>{task.status.toUpperCase()}</span>
+                  <strong>{task.filename}</strong>
+                  <small>{task.category.toUpperCase()} · {formatBytes(task.bytes)}{task.total > 0 ? ' / ' + formatBytes(task.total) : ''}</small>
+                  {task.error && <small className="queue-error">{task.error}</small>}
+                  {task.status === 'scheduled' && task.scheduledAt > 0 && <small>Starts {new Date(task.scheduledAt).toLocaleString()}</small>}
+                </div>
+                {task.status === 'downloading' && <div className="managed-download-progress" role="progressbar" aria-label={'Download progress for ' + task.filename} aria-valuemin="0" aria-valuemax="100" aria-valuenow={percent}><span style={{ width: percent + '%' }} /></div>}
+                <div className="managed-download-actions">
+                  {task.status === 'downloading' && <button type="button" className="text-button" onClick={() => manageDirectDownload(task.id, 'pause')}>Ⅱ PAUSE</button>}
+                  {['queued', 'scheduled', 'paused'].includes(task.status) && <button type="button" className="text-button" onClick={() => manageDirectDownload(task.id, 'resume')}>{task.status === 'scheduled' ? 'START NOW' : '▶ RESUME'}</button>}
+                  {['failed', 'cancelled'].includes(task.status) && <button type="button" className="text-button" onClick={() => manageDirectDownload(task.id, 'retry')}>RETRY</button>}
+                  {['queued', 'scheduled', 'downloading', 'paused'].includes(task.status) && <button type="button" className="text-button queue-error" onClick={() => manageDirectDownload(task.id, 'cancel')}>CANCEL</button>}
+                  {task.status === 'completed' && task.contentUri && <button type="button" className="text-button" onClick={() => getAndroidBridge().openSavedDownload(task.contentUri)}>OPEN FILE</button>}
+                  {!['downloading', 'queued', 'scheduled', 'paused'].includes(task.status) && <button type="button" className="text-button" onClick={() => manageDirectDownload(task.id, 'remove')}>REMOVE</button>}
+                </div>
+              </article>;
+            })}
+            {!managedTasks.some(task => managedFilter === 'all' || task.status === managedFilter || task.category === managedFilter) && <p className="workspace-empty">No downloads in this view yet. Paste a direct file link above to get started.</p>}
+          </div>
+          <p className="workspace-note">Up to two direct downloads can run at once. Scheduled items use Android alarms. Some servers do not support resumable byte-range downloads; those links restart if interrupted.</p>
+        </section>}
+
+        <section className="workspace-panel" id="queue" aria-label="Download queue">
           <div className="workspace-heading">
             <div><span className="panel-kicker">04 / DOWNLOAD WORKSPACE</span><h2>Queue manager</h2></div>
             <span className="panel-chip">{queue.filter(item => item.status === 'queued').length} WAITING</span>
@@ -1167,9 +1664,17 @@ const Downloader = () => {
             {queue.length ? queue.map(item => (
               <div className="queue-item" key={item.id}>
                 <div className="queue-item-main">
-                  <span className={'queue-status queue-status--' + item.status}>{item.status.toUpperCase()}</span>
-                  <strong>{item.title || item.url}</strong>
-                  <small>{item.mode === 'music' ? 'SOUNDCLOUD' : 'VIDEO'} · {item.filename || item.url}</small>
+                  <div className="queue-item-preview">
+                    <div className="queue-item-artwork" aria-hidden="true">
+                      <span>{item.mode === 'music' ? '♫' : '▶'}</span>
+                      {item.thumbnail && <img src={item.thumbnail} alt="" loading="lazy" referrerPolicy="no-referrer" onError={event => { event.currentTarget.style.display = 'none'; }} />}
+                    </div>
+                    <div className="queue-item-summary">
+                      <span className={'queue-status queue-status--' + item.status}>{item.status.toUpperCase()}</span>
+                      <strong>{item.title || item.url}</strong>
+                      <small>{item.mode === 'music' ? 'SOUNDCLOUD' : 'VIDEO'} · {item.filename || item.url}</small>
+                    </div>
+                  </div>
                   {item.status === 'downloading' && (
                     <>
                       <div className="queue-progress" role="progressbar" aria-label="Queue item progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow={item.progress || 0}>
@@ -1181,20 +1686,40 @@ const Downloader = () => {
                   {item.error && <small className="queue-error">{item.error}</small>}
                 </div>
                 <div className="queue-item-actions">
+                  {item.status === 'downloading' && <>
+                    <button
+                      type="button"
+                      className="text-button queue-control-button queue-control-button--pause"
+                      onClick={pauseQueue}
+                      disabled={queuePaused || !queueRunning}
+                      aria-label="Pause queue after this item"
+                      title="Finish this item, then pause the queue"
+                    ><span aria-hidden="true">Ⅱ</span> PAUSE</button>
+                    <button
+                      type="button"
+                      className="text-button queue-control-button queue-control-button--cancel"
+                      onClick={cancelActiveDownload}
+                      disabled={queueNativeSaveOpen}
+                      aria-label="Cancel current queue item"
+                      title={queueNativeSaveOpen ? 'Cancel from the native Save As dialog' : 'Cancel this item and continue with the queue'}
+                    ><span aria-hidden="true">×</span> CANCEL</button>
+                  </>}
                   {['failed', 'cancelled'].includes(item.status) && <button type="button" className="text-button" disabled={!desktopBackendReady} onClick={() => retryQueueItem(item.id)}>RETRY</button>}
-                  {item.status !== 'downloading' && <button type="button" className="text-button" onClick={() => removeQueueItem(item.id)}>REMOVE</button>}
+                  {item.status !== 'downloading' && <button type="button" className="text-button" onClick={() => removeQueueItem(item.id)}>{item.status === 'queued' ? 'CANCEL' : 'REMOVE'}</button>}
                 </div>
               </div>
             )) : <p className="workspace-empty">Your queue is empty. Add URLs above or import a playlist.</p>}
           </div>
           <p className="workspace-note">{queueNativeSaveOpen
             ? 'Sonic is saving the prepared file to your selected desktop location. If the Save As dialog is still open, use its Cancel button; after choosing a destination, let the local file transfer finish.'
-            : 'Queue jobs run one at a time. In the desktop app, each item opens a native save dialog and successful saves appear in the local file library. In the web app, the browser download manager controls the save location.'}</p>
+            : isAndroidApp
+              ? 'Queue items run one at a time. Each completed file is saved on this phone in Downloads/Sonic.'
+              : 'Queue jobs run one at a time. In the desktop app, each item opens a native save dialog and successful saves appear in the local file library. In the web app, the browser download manager controls the save location.'}</p>
         </section>
 
-        <section className="workspace-panel" aria-label="Download history">
+        <section className="workspace-panel" id="downloads" aria-label="Download history">
           <div className="workspace-heading">
-            <div><span className="panel-kicker">05 / DOWNLOAD HISTORY</span><h2>Recent download hand-offs</h2></div>
+            <div><span className="panel-kicker">05 / DOWNLOAD HISTORY</span><h2>{isAndroidApp ? 'Recent downloads' : 'Recent download hand-offs'}</h2></div>
             <span className="panel-chip">{history.length} SAVED</span>
           </div>
           {history.length ? (
@@ -1206,13 +1731,13 @@ const Downloader = () => {
                 </div>
               ))}
             </div>
-          ) : <p className="workspace-empty">Completed queue items handed to the browser appear here. This history does not scan or verify files in your Downloads folder.</p>}
+          ) : <p className="workspace-empty">{isAndroidApp ? 'Completed downloads saved on this phone will appear here.' : 'Completed queue items handed to the browser appear here. This history does not scan or verify files in your Downloads folder.'}</p>}
           {history.length > 0 && <button type="button" className="text-button" onClick={() => setHistory([])}>CLEAR HISTORY</button>}
 
-          {isDesktop && (
+          {(isDesktop || isAndroidApp) && (
             <section className="desktop-library" aria-label="Saved files on this computer">
               <div className="workspace-heading">
-                <div><span className="panel-kicker">NATIVE FILE LIBRARY</span><h3>Saved on this computer</h3></div>
+                <div><span className="panel-kicker">NATIVE FILE LIBRARY</span><h3>{isAndroidApp ? 'Saved on this phone' : 'Saved on this computer'}</h3></div>
                 <button type="button" className="text-button" onClick={refreshDesktopLibrary}>REFRESH</button>
               </div>
               {desktopLibrary.length > 0 && (
@@ -1245,23 +1770,27 @@ const Downloader = () => {
                       </div>
                       <button
                         type="button"
-                        className="text-button"
+                        className={isAndroidApp && isPlayableMediaFilename(item.filename) ? 'text-button play-media-button' : 'text-button'}
                         disabled={item.exists === false}
                         onClick={async () => {
                           try {
-                            await window.sonicDesktop.showSavedDownload(item.id);
+                            if (isAndroidApp && isPlayableMediaFilename(item.filename)) playSavedMedia(item);
+                            else if (isAndroidApp) window.sonicAndroidDownloads.openSavedDownload(item.id);
+                            else await window.sonicDesktop.showSavedDownload(item.id);
                           } catch (error) {
                             setVariant('warning');
                             setMessage(error && error.message ? error.message : 'Could not show that saved file.');
                           }
                         }}
-                      >SHOW IN FOLDER</button>
+                      >{isAndroidApp && isPlayableMediaFilename(item.filename) ? 'PLAY IN SONIC' : isAndroidApp ? 'OPEN FILE' : 'SHOW IN FOLDER'}</button>
                       <button
                         type="button"
                         className="text-button queue-error"
                         onClick={async () => {
                           try {
-                            const result = await window.sonicDesktop.deleteSavedDownload(item.id);
+                            const result = isAndroidApp
+                              ? JSON.parse(window.sonicAndroidDownloads.deleteSavedDownload(item.id))
+                              : await window.sonicDesktop.deleteSavedDownload(item.id);
                             if (!componentMountedRef.current) return;
                             if (result && !result.cancelled) {
                               setDesktopLibrary(current => current.filter(saved => saved.id !== item.id));
@@ -1282,14 +1811,72 @@ const Downloader = () => {
                 </div>
               ) : desktopLibrary.length > 0 ? (
                 <p className="workspace-empty">No saved files match that search.</p>
-              ) : <p className="workspace-empty">Files saved through the desktop app will appear here. The web app cannot read your computer's Downloads folder.</p>}
+              ) : <p className="workspace-empty">{isAndroidApp ? 'Files in Downloads/Sonic on this phone will appear here.' : 'Files saved through the desktop app will appear here. The web app cannot read your computer\'s Downloads folder.'}</p>}
             </section>
           )}
         </section>
 
-        <details className="workspace-panel settings-panel">
-          <summary>SETTINGS & DESKTOP OPTIONS</summary>
+        <details className="workspace-panel settings-panel" id="settings">
+            <summary>{isAndroidApp ? 'DOWNLOAD SETTINGS' : 'SETTINGS & DESKTOP OPTIONS'}</summary>
           <div className="settings-grid">
+            {!isAndroidApp && <label htmlFor="mobile-api-token">PHONE API PAIRING CODE</label>}
+            {!isAndroidApp && (
+            <div className="mobile-token-setting">
+              <input
+                id="mobile-api-token"
+                type="password"
+                value={browserApiToken}
+                onChange={event => {
+                  const value = event.target.value;
+                  setBrowserApiToken(value);
+                  try {
+                    if (value) window.localStorage.setItem('sonicApiToken', value);
+                    else window.localStorage.removeItem('sonicApiToken');
+                  } catch { /* Continue with the in-memory token if storage is unavailable. */ }
+                }}
+                autoComplete="off"
+                spellCheck="false"
+                placeholder="Only needed for phone access"
+              />
+              <small>Enter the temporary code shown by the mobile server terminal.</small>
+            </div>
+            )}
+            {isAndroidApp && <>
+              <label htmlFor="android-engine-update">ON-DEVICE YT-DLP ENGINE</label>
+              <button id="android-engine-update" className="neon-button neon-button--primary" type="button" onClick={updateMediaEngine} disabled={engineUpdating}>
+                {engineUpdating ? 'CHECKING ENGINE…' : 'CHECK FOR ENGINE UPDATE'}
+              </button>
+              <section className={'app-updater-card app-updater-card--' + appUpdateState.type} aria-label="SONIC app updater">
+                <div className="app-updater-heading">
+                  <div><span>SONIC APP UPDATER</span><small>Installed version {installedAppVersion || '—'}</small></div>
+                  <i aria-hidden="true">↻</i>
+                </div>
+                <p className="app-updater-message" role="status" aria-live="polite">
+                  {appUpdateState.message || 'Check GitHub for a verified SONIC update for this phone.'}
+                </p>
+                {appUpdateState.type === 'download-start' || appUpdateState.type === 'download-progress' ? (
+                  <div className="app-updater-progress" role="progressbar" aria-label="App update download progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow={appUpdateState.progress || 0}>
+                    <span style={{ width: (appUpdateState.progress || 0) + '%' }} />
+                    <small>{appUpdateState.progress || 0}%</small>
+                  </div>
+                ) : null}
+                {appUpdateState.version && <small className="app-updater-version">{appUpdateState.type === 'up-to-date' ? 'CURRENT' : 'LATEST'} / v{appUpdateState.version}</small>}
+                <div className="app-updater-actions">
+                  <button type="button" className="neon-button" onClick={checkForAppUpdate} disabled={['check-start', 'download-start', 'download-progress', 'install-start', 'install-confirmation'].includes(appUpdateState.type)}>
+                    {appUpdateState.type === 'check-start' ? 'CHECKING…' : 'CHECK FOR APP UPDATE'}
+                  </button>
+                  {['update-available'].includes(appUpdateState.type) || (appUpdateState.type === 'error' && appUpdateState.releaseUrl) ? (
+                    <button type="button" className="neon-button neon-button--primary" onClick={downloadAppUpdate}>DOWNLOAD UPDATE</button>
+                  ) : null}
+                  {['download-ready', 'install-permission-required', 'install-failed'].includes(appUpdateState.type) ? (
+                    <button type="button" className="neon-button neon-button--primary" onClick={installAppUpdate}>
+                      {appUpdateState.type === 'install-permission-required' ? 'CONTINUE INSTALL' : 'INSTALL UPDATE'}
+                    </button>
+                  ) : null}
+                </div>
+                <small className="app-updater-footnote">Downloads are checksum and signing key verified before Android opens its installer.</small>
+              </section>
+            </>}
             <label htmlFor="default-resolution">DEFAULT VIDEO QUALITY</label>
             <select id="default-resolution" value={preferences.defaultResolution} onChange={event => setPreferences(current => ({ ...current, defaultResolution: event.target.value }))}>
               <option value="480">480p</option>
@@ -1326,7 +1913,7 @@ const Downloader = () => {
             </select>
             <label className="notification-setting" htmlFor="queue-notifications">
               <input id="queue-notifications" type="checkbox" checked={Boolean(preferences.notifications)} onChange={event => enableNotifications(event.target.checked)} />
-              ENABLE DESKTOP NOTIFICATIONS
+              {isAndroidApp ? 'ENABLE DOWNLOAD NOTIFICATIONS' : 'ENABLE DESKTOP NOTIFICATIONS'}
             </label>
           </div>
           <p className="workspace-note">Output preferences apply to direct video downloads and the queue. Audio extraction and subtitle embedding require FFmpeg to be installed alongside yt-dlp. Subtitle choices come from the current video for direct downloads and from each queue item's own metadata. Preferences, queue state and browser hand-off history are saved locally. In the desktop app, the native library lists files saved through its save dialog; it does not scan other folders.</p>
@@ -1341,9 +1928,10 @@ const Downloader = () => {
       </main>
 
       <footer className="page-footer">
-        <span>SONIC⚡DOWNLOADER</span>
-        <span>ONLY SAVE MEDIA YOU ARE AUTHORISED TO DOWNLOAD</span>
+        <span>SONIC / THE ULTIMATE MANAGER</span>
+        <span>YOUR DOWNLOADS. YOUR DEVICE. YOUR CONTROL.</span>
       </footer>
+
     </div>
   );
 };

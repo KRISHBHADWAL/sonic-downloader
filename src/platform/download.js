@@ -14,6 +14,16 @@ export async function deliverDownload(downloadUrl, filename, apiBaseUrl) {
     return result || { delivery: 'desktop' };
   }
 
+  if (typeof window !== 'undefined' && window.sonicAndroidDownloads &&
+      typeof window.sonicAndroidDownloads.saveDownload === 'function') {
+    const raw = window.sonicAndroidDownloads.saveDownload(target.toString(), filename || 'sonic-download');
+    let result;
+    try { result = JSON.parse(raw); }
+    catch { throw new Error('Android could not confirm that the file was saved.'); }
+    if (!result || !result.saved) throw new Error((result && result.error) || 'Android could not save this download.');
+    return { delivery: 'android', filename: result.filename };
+  }
+
   if (typeof document === 'undefined') {
     throw new Error('Browser download delivery is unavailable in this environment.');
   }

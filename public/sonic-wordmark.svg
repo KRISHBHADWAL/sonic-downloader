@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 190" role="img" aria-labelledby="title desc"><title id="title">SONIC — The Ultimate Manager</title><desc id="desc">The neon S and lightning emblem with the SONIC wordmark.</desc><defs>
+    <linearGradient id="sonic-stroke" x1="150" y1="135" x2="365" y2="410" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#28F3F4"/><stop offset=".52" stop-color="#8566FF"/><stop offset="1" stop-color="#FF4BC8"/>
+    </linearGradient>
+    <linearGradient id="sonic-bolt" x1="202" y1="145" x2="347" y2="400" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#6FFBFF"/><stop offset=".48" stop-color="#9A68FF"/><stop offset="1" stop-color="#FF4BCE"/>
+    </linearGradient>
+    <linearGradient id="sonic-edge" x1="62" y1="49" x2="450" y2="468" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#24EEF2"/><stop offset=".53" stop-color="#8B68FF"/><stop offset="1" stop-color="#FF49C7"/>
+    </linearGradient>
+    <filter id="neon" x="-40%" y="-35%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="9" result="blur"/><feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  <linearGradient id="type" x1="270" y1="25" x2="690" y2="135" gradientUnits="userSpaceOnUse"><stop stop-color="#63F5FF"/><stop offset=".52" stop-color="#A397FF"/><stop offset="1" stop-color="#FF76DD"/></linearGradient></defs><g transform="scale(.37)"><path d="M350 132c-34-27-99-31-144-11-46 21-70 57-57 93 9 25 39 40 85 55l49 16c47 16 67 43 51 79-17 39-63 60-110 58-38-1-68-17-89-39" fill="none" stroke="#5F4BAF" stroke-opacity=".6" stroke-width="58" stroke-linecap="round" stroke-linejoin="round" filter="url(#neon)"/>
+  <path d="M350 132c-34-27-99-31-144-11-46 21-70 57-57 93 9 25 39 40 85 55l49 16c47 16 67 43 51 79-17 39-63 60-110 58-38-1-68-17-89-39" fill="none" stroke="url(#sonic-stroke)" stroke-width="40" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="m322 126-124 169h77l-55 126 151-194h-82l47-101z" fill="#10142B" stroke="#D5D5FF" stroke-opacity=".78" stroke-width="10" stroke-linejoin="round"/>
+  <path d="m322 126-124 169h77l-55 126 151-194h-82l47-101z" fill="url(#sonic-bolt)" stroke="#F3F2FF" stroke-opacity=".72" stroke-width="4" stroke-linejoin="round"/>
+  <path d="m373 153 38-9-17 34-39 9z" fill="#FF4BC8" stroke="#FF9DE5" stroke-width="3" stroke-linejoin="round"/>
+  <path d="m107 358 38-10-19 35-39 10z" fill="#30EEF4" stroke="#A0FCFF" stroke-width="3" stroke-linejoin="round"/></g><text x="220" y="103" fill="url(#type)" font-family="Arial,Helvetica,sans-serif" font-size="80" font-weight="800" letter-spacing="9">SONIC</text><text x="226" y="151" fill="#B8C2D3" font-family="Arial,Helvetica,sans-serif" font-size="24" font-weight="600" letter-spacing="4.2">THE ULTIMATE MANAGER</text></svg>

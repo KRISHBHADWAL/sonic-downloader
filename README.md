@@ -1,24 +1,26 @@
 <!--
-  SONIC Downloader · main project README
-  Animated wordmark maintained locally in assets/sonic-banner.gif.
+  SONIC — The Ultimate Manager · main project README
+  Cyberpunk brand banner maintained locally in assets/sonic-manager-banner.svg.
 -->
 
 <p align="center">
   <a href="https://github.com/KRISHBHADWAL/sonic-downloader">
-    <img src="./assets/sonic-banner.gif" alt="SONIC Downloader — animated neon wordmark" width="900" />
+    <img src="./assets/sonic-manager-banner.svg" alt="SONIC — The Ultimate Manager, cyberpunk neon command deck" width="900" />
   </a>
 </p>
 
 <p align="center">
-  <strong>A local-first media workspace for supported video sources and SoundCloud original downloads, with playlist import, batch queues, browser delivery, and a native desktop file library.</strong>
+  <strong>Your cyberpunk command deck for video, music, browser-captured files, torrents, playback and queue control.</strong>
   <br />
-  Switch modes, inspect media, and follow the download pipeline in a neon-lit interface.
+  SONIC — The Ultimate Manager. Built for your phone and desktop.
 </p>
 
 <p align="center">
   <a href="https://github.com/KRISHBHADWAL/sonic-downloader/actions/workflows/ci.yml">
     <img src="https://github.com/KRISHBHADWAL/sonic-downloader/actions/workflows/ci.yml/badge.svg?branch=master" alt="CI status" />
   </a>
+  <a href="https://github.com/KRISHBHADWAL/sonic-downloader/releases/latest">Android release</a> ·
+  <a href="https://github.com/KRISHBHADWAL">Creator profile</a>
   <img src="https://img.shields.io/badge/Node.js-22.22.2%2B-43853D?logo=node.js&logoColor=white" alt="Node.js 22.22.2 or newer" />
   <img src="https://img.shields.io/badge/React-19-20232A?logo=react&logoColor=61DAFB" alt="React 19" />
   <img src="https://img.shields.io/badge/Vite-8.4-646CFF?logo=vite&logoColor=white" alt="Vite 8.4" />
@@ -39,19 +41,23 @@
 
 ## ⚡ What is SONIC?
 
-**SONIC Downloader** is a local-first media utility built around one compact interface and two modes:
+**SONIC — The Ultimate Manager** is a local-first download workspace built around one command deck:
 
 - **VIDEO** — inspect available formats, choose a resolution and frame rate, and download supported videos.
-- **MUSIC** — inspect individual SoundCloud tracks and download the original audio file only when SoundCloud makes that file available.
+- **MUSIC** — inspect individual SoundCloud tracks; save the uploader-enabled original file or convert available public audio when no original file is offered.
+- **DOWNLOAD MANAGER** — manage direct links, in-app browser capture, batch transfers, scheduling, retries, and file categories on Android.
+- **TORRENT MANAGER** — add magnet links or torrent URLs to a dedicated peer-to-peer queue with pause, resume, retry, and cancel controls.
+- **PLAYBACK** — listen to supported audio and watch supported video in the Android app.
+- **APP UPDATER** — check GitHub for the latest Android build, verify its checksum and signing key, then install through Android's system installer.
 
-The same React interface is available as a browser app and as a native Electron desktop app. Both modes share live preparation progress, the sequential queue, playlist imports, and the local Express backend.
+The React interface runs in a browser or Electron desktop shell. The standalone Android app includes the same media workspace plus on-device file and torrent managers, an in-app browser, native playback, and a verified in-app updater.
 
 ## 🎛️ Modes & features
 
 | Mode | Sources | What you can do |
 |:--|:--|:--|
-| **VIDEO** | YouTube, Instagram, Snapchat | Analyse a link, inspect available video formats, choose resolution and FPS, and download the result. |
-| **MUSIC** | Individual SoundCloud tracks and SoundCloud set imports | View track metadata, check original-download availability, and save only original files enabled by the uploader. Set imports expand into individually checked tracks. |
+| **VIDEO** | YouTube, Instagram, Snapchat, TikTok, X/Twitter, Pinterest | Analyse a public link, inspect available video formats, choose resolution and FPS, and download the result when the platform exposes the media. |
+| **MUSIC** | Individual SoundCloud tracks and SoundCloud set imports | View track metadata, save uploader-enabled original files, or convert the best available public audio to MP3, M4A, or Opus. Premium, private, and restricted tracks remain unavailable. |
 
 ### Shared features
 
@@ -71,15 +77,12 @@ The same React interface is available as a browser app and as a native Electron 
 | **Two interfaces** | Run the same React experience in a browser or as an Electron desktop app for Windows, macOS, and Linux. |
 | **Local-first execution** | The React interface and Express API run on your machine. |
 
-### SoundCloud download rules
+### SoundCloud audio options
 
-SoundCloud music mode intentionally supports **original downloadable track files**, not stream capture.
-
-- The direct track inspection and download endpoints accept individual track URLs. SoundCloud sets are handled by a separate import endpoint that expands them into individual track URLs.
-- The API checks for SoundCloud's original `download` format.
-- The download endpoint explicitly requests that format. It does not fall back to regular audio streams or HLS.
-- When no original download is available, the UI marks the track as stream-only and disables the download action.
-- SoundCloud's original-download flow requires a signed-in listener, and the uploader must have enabled downloads. The set importer does not download a playlist as a single job: every selected entry is checked and downloaded independently through the existing original-file-only endpoints.
+- Sonic prefers the uploader-enabled original file when SoundCloud exposes its `download` format.
+- If no original file is offered, Sonic can convert the best available public audio stream to the selected audio format. Only save audio you have permission to keep.
+- Premium, private, and restricted tracks are not offered for stream conversion. SoundCloud's original-download flow still requires a signed-in listener and downloads enabled by the uploader.
+- SoundCloud sets expand into individual track URLs; each track is checked independently before it enters the queue.
 
 See [SoundCloud's download guidance](https://help.soundcloud.com/hc/en-us/articles/115003448787-Downloading-tracks).
 
@@ -97,7 +100,7 @@ flowchart TD
     E --> F["POST /download"]
     C -->|Music| G["POST /music-info"]
     G --> H["Check original download availability"]
-    H --> I["POST /music-download — exact download format"]
+    H --> I["POST /music-download — original or public audio"]
     F --> J["Validate output file and create one-use ticket"]
     I --> J
     J --> K{"Browser or desktop?"}
@@ -195,6 +198,32 @@ Open **http://127.0.0.1:5173** after the API and frontend report that they are r
 
 </details>
 
+### Standalone Android app
+
+For a phone-only install with no computer or local server, install **SONIC — The Ultimate Manager** from the [latest Android release](https://github.com/KRISHBHADWAL/sonic-downloader/releases/latest). The app bundles yt-dlp, QuickJS, FFmpeg and the torrent engine; it includes a separate in-app browser, dedicated direct-download and torrent managers, native playback, and a verified updater, and saves completed downloads to the phone's `Downloads/Sonic` folder. Get the [arm64 APK](https://github.com/KRISHBHADWAL/sonic-downloader/releases/latest/download/SONIC-Android-arm64-v1.1.5.apk) for most phones or the [x86_64 APK](https://github.com/KRISHBHADWAL/sonic-downloader/releases/latest/download/SONIC-Android-x86_64-v1.1.5.apk) for x86_64 devices and emulators. See the [Android guide](android/README.md) for build instructions and platform details.
+
+### Install SONIC on a phone over your home Wi-Fi
+
+SONIC can run as an installable PWA on Android and iPhone while the media engine stays on your Windows computer. Both devices must be on the same trusted Wi-Fi network. The local HTTPS certificate must be trusted by the phone before its browser will install the app or connect to the API.
+
+1. From the repository root, create a private local certificate authority and a server certificate for the computer's current Wi-Fi address:
+
+   ```powershell
+   npm run mobile:setup
+   ```
+
+2. Transfer **only** `.local-tls/sonic-mobile-ca.cer` to your phone using USB, AirDrop, or another trusted method. Install it as a trusted CA certificate in the phone's settings. On iPhone, after installing the profile, enable it under **Settings → General → About → Certificate Trust Settings**. Android settings labels vary by manufacturer; choose the option to install a CA certificate. Keep `.local-tls/sonic-mobile-ca.key.pem` private and on this computer.
+3. Start the production PWA and its protected local API:
+
+   ```powershell
+   npm run mobile:start
+   ```
+
+   The terminal prints the phone URL and a temporary API pairing code. Enter that code in **SETTINGS & DESKTOP OPTIONS → PHONE API PAIRING CODE** on the phone. The code changes every time mobile mode starts.
+4. Open the printed `https://<computer-wi-fi-address>:5173` link on your phone. On Android, choose **INSTALL APP** when offered. On iPhone, use Safari's **Share → Add to Home Screen**.
+
+Mobile mode binds the local services to the computer's Wi-Fi interfaces and protects API requests with the temporary pairing code. Use it only on a trusted network. If the computer's Wi-Fi address changes, run `npm run mobile:setup` again. Press **Ctrl+C** in the terminal to stop mobile mode.
+
 ## 🖥️ Desktop application
 
 The desktop app uses the same frontend and backend as the browser version, with native save dialogs and a small local file library.
@@ -228,14 +257,14 @@ npm run desktop:pack:dir
 
 Windows builds use NSIS, macOS builds use DMG, and Linux builds use AppImage. See [desktop/README.md](desktop/README.md) for setup, signing, the native file library, and security details.
 
-## 🎮 Using Sonic Downloader
+## 🎮 Using SONIC — The Ultimate Manager
 
 The browser and desktop apps share the same interface. Start the mode you installed above, then use the relevant workflow below.
 
 ### 1. Download a video
 
 1. Select **VIDEO**.
-2. Paste a supported YouTube, Instagram, or Snapchat video URL into **VIDEO SOURCE URL**. Use an individual video URL, not a playlist URL.
+2. Paste a supported YouTube, Instagram, Snapchat, TikTok, X/Twitter, or Pinterest URL into **VIDEO SOURCE URL**. Use an individual public post URL, not a playlist URL.
 3. Select **ANALYSE LINK** and wait for the video title and available formats to appear.
 4. Choose a **VIDEO QUALITY** and, when offered, a **FRAME RATE**. The available choices depend on the source.
 5. Select **DOWNLOAD VIDEO**. Sonic prepares the file and then hands it to your browser's download manager or opens the desktop **Save As** dialog.
@@ -247,9 +276,9 @@ To extract audio from a video instead, open **SETTINGS & DESKTOP OPTIONS** befor
 1. Select **MUSIC**.
 2. Paste an individual SoundCloud track URL and select **SCAN TRACK**.
 3. Check the track details and the availability status.
-4. Select **DOWNLOAD ORIGINAL** only when Sonic reports that the original file is available.
+4. Select **DOWNLOAD ORIGINAL** when available, or **DOWNLOAD PUBLIC AUDIO** when Sonic reports a public audio stream. The latter converts the best available source to your selected audio format.
 
-Sonic does not record streams or convert stream-only tracks into downloads. SoundCloud must expose its original downloadable file, and the uploader must have enabled downloads. Some tracks may also require a signed-in SoundCloud session; see [Optional: signed-in SoundCloud session](#optional-signed-in-soundcloud-session).
+Only save tracks you have permission to keep. Premium, private, and restricted tracks remain unavailable. Some original downloads require a signed-in SoundCloud session; see [Optional: signed-in SoundCloud session](#optional-signed-in-soundcloud-session).
 
 ### 3. Import a playlist or SoundCloud set
 
@@ -259,7 +288,7 @@ Sonic does not record streams or convert stream-only tracks into downloads. Soun
 4. Select **ADD SELECTED TO QUEUE**.
 5. Review the queue and select **START QUEUE** when ready.
 
-Imports are limited to the first 200 supported entries. Each selected entry is treated as an individual job and validated again before download. SoundCloud tracks without an original download will fail individually rather than being replaced with a stream.
+Imports are limited to the first 200 supported entries. Each selected entry is treated as an individual job and validated again before download. Available public SoundCloud audio can be converted; premium, private, or restricted tracks fail individually.
 
 ### 4. Run a batch queue
 
@@ -350,8 +379,8 @@ This setting is optional. Cookie files provide access to your account: treat the
 | `POST` | `/video-info` | Video | Returns title, duration, thumbnail, available video formats, and subtitle languages. |
 | `POST` | `/playlist-info` | Video or music | Expands a YouTube playlist or SoundCloud set into up to 200 validated individual item URLs. |
 | `POST` | `/download` | Video | Accepts a video URL, resolution, and optional FPS; streams progress and completion/failure events. |
-| `POST` | `/music-info` | Music | Returns SoundCloud track metadata and original-download availability. |
-| `POST` | `/music-download` | Music | Requests only SoundCloud's original `download` format; streams progress and completion/failure events. |
+| `POST` | `/music-info` | Music | Returns SoundCloud track metadata, original-file availability, public-stream availability, and restriction status. |
+| `POST` | `/music-download` | Music | Downloads the original file or converts available public audio; streams progress and completion/failure events. |
 | `GET` | `/download/:ticket` | Both | Delivers the completed file as a browser attachment using a single-use ticket. |
 
 ### Video request example
@@ -384,11 +413,13 @@ Audio extraction supports MP3, M4A, and Opus. Container merging, audio conversio
 
 ```json
 {
-  "url": "https://soundcloud.com/artist/track"
+  "url": "https://soundcloud.com/artist/track",
+  "source": "stream",
+  "audioFormat": "mp3"
 }
 ```
 
-The music information response includes the track title, artist, duration, artwork URL, SoundCloud permalink, a `downloadAvailable` boolean, and original-file details when available. For a SoundCloud set, call `POST /playlist-info` with `{"mode":"music","url":"https://soundcloud.com/artist/sets/name"}`; the response contains individual track URLs. The frontend checks each track with `/music-info` before attempting an original download.
+The music information response includes the track title, artist, duration, artwork URL, SoundCloud permalink, `downloadAvailable`, `streamDownloadAvailable`, and `premiumOnly` booleans. `/music-download` accepts `source: "original"` or `source: "stream"`; stream conversion also accepts `audioFormat` (`mp3`, `m4a`, or `opus`). For a SoundCloud set, call `POST /playlist-info` with `{"mode":"music","url":"https://soundcloud.com/artist/sets/name"}`; the response contains individual track URLs. The frontend checks each track with `/music-info` before downloading.
 
 ### Server-Sent Events
 
@@ -446,7 +477,7 @@ GitHub Actions runs the frontend tests, desktop security tests, relative-asset p
 | yt-dlp cannot start | Install yt-dlp in the Python environment selected by `PYTHON_COMMAND`; on Windows, use `PYTHON_COMMAND=py`. |
 | Audio extraction, remuxing, or subtitles fail | Install FFmpeg and make sure it is available to the same environment that runs yt-dlp. |
 | Playlist scan returns no supported entries | Check that the playlist/set is public and from a supported source. Only the first 200 supported items are imported. |
-| SoundCloud track is marked stream-only | The uploader may not have enabled downloads. Check whether SoundCloud itself offers a download action while signed in. |
+| SoundCloud track is marked public audio | Sonic can convert the available public audio when no original download is offered. Premium, private, and restricted tracks remain unavailable. |
 | SoundCloud original download still fails | Confirm your cookie file is valid and current, and that it is configured for the browser backend or placed in the desktop app's user-data folder. |
 | Download ticket is invalid or expired | Start a new download. Tickets are single-use and expire after 10 minutes. |
 
@@ -454,7 +485,7 @@ GitHub Actions runs the frontend tests, desktop security tests, relative-asset p
 
 - yt-dlp is launched with `spawn(..., { shell: false })`; user-provided URLs are not interpolated into a shell command.
 - Video and SoundCloud URLs use separate exact hostname validation. SoundCloud accepts individual track paths and rejects playlist/profile paths.
-- SoundCloud music mode selects only the original `download` format. It must not be changed to fall back to regular streaming or HLS formats.
+- SoundCloud stream conversion is limited to yt-dlp exposed public audio. Premium, private, and restricted tracks are not offered for conversion.
 - Output paths are resolved and checked to ensure the delivered file is a regular file inside the configured download directory.
 - Download tickets are random, single-use, expire after **10 minutes**, and do not reveal filesystem paths.
 - The Electron renderer uses the local `sonic://app` origin with context isolation, renderer sandboxing, Node integration disabled, and a restrictive Content Security Policy. It never loads remote pages into the privileged window.
@@ -471,7 +502,7 @@ GitHub Actions runs the frontend tests, desktop security tests, relative-asset p
 ```text
 sonic-downloader/
 ├── assets/
-│   └── sonic-banner.gif
+│   └── sonic-manager-banner.svg
 ├── desktop/
 │   ├── main.cjs
 │   ├── preload.cjs
@@ -520,11 +551,16 @@ sonic-downloader/
 
 ---
 
+## Support the project
+
+If SONIC is useful to you, [star the repository](https://github.com/KRISHBHADWAL/sonic-downloader), [open an issue with feedback](https://github.com/KRISHBHADWAL/sonic-downloader/issues), or [follow the creator](https://github.com/KRISHBHADWAL) for more work. Only download media you own or have permission to save.
+
 <p align="center">
-  <strong>SONIC ⚡ DOWNLOADER</strong>
+  <strong>SONIC — THE ULTIMATE MANAGER</strong>
   <br />
-  <sub>One interface. Two modes. Built for the dark.</sub>
+  <sub>ONE COMMAND DECK. EVERY DOWNLOAD.</sub>
   <br /><br />
   <a href="https://github.com/KRISHBHADWAL/sonic-downloader">Repository</a> ·
-  <a href="https://github.com/KRISHBHADWAL/sonic-downloader/issues">Report an issue</a>
+  <a href="https://github.com/KRISHBHADWAL/sonic-downloader/issues">Support & feedback</a> ·
+  <a href="https://github.com/KRISHBHADWAL">Creator</a>
 </p>
